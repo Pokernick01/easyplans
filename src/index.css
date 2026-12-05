@@ -787,7 +787,13 @@ input[type="radio"] {
 
 @media (max-width: 767px) {
   .ep-three-tools { top: 42px; right: 9px; left: 9px; }
-  .ep-three-tools button { flex: 1; min-height: 42px; padding-inline: 4px; }
+  .ep-three-tools button {
+    flex: 1 0 auto;
+    min-width: min-content;
+    min-height: 42px;
+    padding-inline: 5px;
+    white-space: nowrap;
+  }
   .ep-three-heading { top: 13px; left: 12px; }
   .ep-three-heading span { display: none; }
   .ep-three-bottom { inset: auto 9px 12px; }
@@ -966,3 +972,126 @@ input[type="radio"] {
   overscroll-behavior: contain;
 }
 .ep-model-filters button { transition: none; }
+
+.ep-three-tools .ep-walk-primary {
+  background: var(--ep-accent);
+  color: #fff;
+}
+.ep-three-tools .ep-walk-primary:hover:not(:disabled) { background: #24563f; }
+.ep-three-tools .ep-walk-primary:disabled { opacity: .48; cursor: not-allowed; }
+.ep-three-heading.is-walking {
+  padding: 6px 9px;
+  border: 1px solid var(--ep-border);
+  border-radius: var(--ep-radius-md);
+  background: var(--ep-canvas);
+}
+.ep-three-canvas.is-walking { cursor: grab; }
+.ep-three-canvas.is-walking:active { cursor: grabbing; }
+
+.ep-walk-hud {
+  position: absolute;
+  inset: auto 16px 16px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+.ep-walk-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  grid-template-areas: ". forward ." "left back right";
+  gap: 4px;
+  pointer-events: auto;
+}
+.ep-walk-key {
+  display: grid;
+  min-width: 44px;
+  min-height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--ep-border);
+  border-radius: var(--ep-radius-md);
+  background: var(--ep-canvas);
+  color: var(--ep-text);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.ep-walk-key:hover { background: var(--ep-bg-hover); }
+.ep-walk-key:active { background: var(--ep-accent); color: #fff; }
+.ep-walk-key-forward { grid-area: forward; }
+.ep-walk-key-back { grid-area: back; }
+.ep-walk-key-left { grid-area: left; }
+.ep-walk-key-right { grid-area: right; }
+.ep-walk-hint, .ep-walk-error {
+  border: 1px solid var(--ep-border);
+  border-radius: var(--ep-radius-md);
+  padding: 7px 10px;
+  background: var(--ep-canvas);
+  color: var(--ep-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ep-walk-touch { display: none; }
+.ep-walk-error {
+  position: absolute;
+  top: 66px;
+  right: 16px;
+  max-width: calc(100% - 32px);
+  color: var(--ep-danger);
+}
+
+.ep-furniture-tools {
+  position: absolute;
+  bottom: 65px;
+  left: 16px;
+  display: grid;
+  gap: 6px;
+  max-width: calc(100% - 32px);
+  padding: 8px;
+  border: 1px solid var(--ep-border);
+  border-radius: var(--ep-radius-md);
+  background: var(--ep-canvas);
+  color: var(--ep-text);
+}
+.ep-furniture-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  padding-inline: 3px;
+  font-size: 12px;
+}
+.ep-furniture-summary strong { font-size: 13px; }
+.ep-furniture-summary span { color: var(--ep-text-dim); }
+.ep-furniture-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.ep-furniture-actions button {
+  min-height: 34px;
+  min-width: 38px;
+  padding-inline: 9px;
+  border: 1px solid var(--ep-border);
+  border-radius: var(--ep-radius-sm);
+  background: var(--ep-canvas);
+  color: var(--ep-text);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ep-furniture-actions button:hover { background: var(--ep-bg-hover); }
+.ep-furniture-actions button[aria-pressed="true"] {
+  border-color: var(--ep-accent);
+  background: var(--ep-accent);
+  color: #fff;
+}
+
+@media (max-width: 767px) {
+  .ep-three-heading.is-walking { padding-block: 3px; }
+  .ep-walk-hud { inset: auto 9px 12px; }
+  .ep-walk-hint { max-width: 158px; }
+  .ep-walk-desktop { display: none; }
+  .ep-walk-touch { display: inline; }
+  .ep-walk-error { top: 97px; right: 9px; }
+  .ep-furniture-tools { left: 9px; bottom: 66px; max-width: calc(100% - 18px); }
+  .ep-furniture-actions button { min-height: 44px; min-width: 44px; }
+}

@@ -3,6 +3,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { PlanModel } from '@/engine/geometry/plan-model';
 import type { Point } from '@/types/geometry';
 import { CUTAWAY_HEIGHT, buildWebGLPlan } from './plan-scene';
+import { makeFurnitureControls } from './furniture-controls';
+import type { FurnitureEditMode, FurnitureTransform } from './furniture-controls';
+import { makeWalkCamera } from './walk-camera';
+import type { WalkDirection } from './walk-camera';
 
 export type CameraView = 'orbit' | 'top' | 'front';
 
@@ -43,6 +47,7 @@ export function createPlanViewport(
   canvas: HTMLCanvasElement,
   pick: (id: string | null, point: Point | null) => void,
   fail: () => void,
+  commitFurniture: (id: string, transform: FurnitureTransform) => void,
 ) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
@@ -93,6 +98,7 @@ export function createPlanViewport(
   scene.add(plot);
 
   let model: ReturnType<typeof buildWebGLPlan> | null = null;
+  let currentPlan: PlanModel | null = null;
   let selected: THREE.BoxHelper | null = null;
   let selectedId: string | null = null;
   let cutaway = false;
@@ -109,17 +115,31 @@ export function createPlanViewport(
   const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.012);
   const pointer = new THREE.Vector2();
   let pointerDown: { x: number; y: number; id: number } | null = null;
+  let lookPointer: { x: number; y: number; id: number } | null = null;
+  const walker = makeWalkCamera(schedule);
+  const furniture = makeFurnitureControls(camera, canvas, () => {
+    renderer.shadowMap.needsUpdate = true;
+    schedule();
+  }, (dragging) => {
+    controls.enabled = !walker.active && !dragging;
+    if (dragging) pointerDown = null;
+  }, commitFurniture);
+  scene.add(furniture.helper);
 
   function draw() {
-    if (!disposed) renderer.render(scene, camera);
+    if (disposed) return;
+    if (furniture.dragging) selected?.update();
+    renderer.render(scene, walker.active ? walker.camera : camera);
   }
 
   function schedule() {
     if (disposed || frame) return;
-    frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame((time) => {
       frame = 0;
       try {
+        walker.tick(time);
         draw();
+        if (walker.moving) schedule();
       } catch (error) {
         console.error('3D frame failed:', error);
         fail();
@@ -140,10 +160,12 @@ export function createPlanViewport(
         if (child.userData.elementId === id) match = child;
       });
     }
-    if (match) {
+    if (match && !walker.active) {
       selected = new THREE.BoxHelper(match, '#22644e');
       scene.add(selected);
     }
+    const editable = currentPlan?.furniture.some((item) => item.id === id && item.visible && !item.locked);
+    furniture.select(!walker.active && editable ? id : null, !walker.active && editable ? match : undefined);
     schedule();
   }
 
@@ -188,19 +210,22 @@ export function createPlanViewport(
   }
 
   function updatePlan(plan: PlanModel) {
+    currentPlan = plan;
     const key = plan.id + '/' + plan.floor.id;
     const zoomToFit = bounds.isEmpty() || key !== assetKey;
     assetKey = key;
+    furniture.select(null);
     if (model) {
       scene.remove(model.group);
       model.dispose();
     }
     model = buildWebGLPlan(plan, () => {
       renderer.shadowMap.needsUpdate = true;
+      selected?.update();
       schedule();
-    });
+    }, walker.active);
     renderer.shadowMap.needsUpdate = true;
-    model.setCutaway(cutaway);
+    model.setCutaway(cutaway && !walker.active);
     scene.add(model.group);
     bounds = new THREE.Box3().setFromObject(model.group);
     plot.visible = !bounds.isEmpty();
@@ -222,7 +247,11 @@ export function createPlanViewport(
       });
       light.shadow.camera.updateProjectionMatrix();
     }
-    if (zoomToFit) fit();
+    const walkBounds = bounds.isEmpty()
+      ? { x: -1, y: -1, width: 2, height: 2 }
+      : { x: bounds.min.x, y: bounds.min.z, width: bounds.max.x - bounds.min.x, height: bounds.max.z - bounds.min.z };
+    walker.updatePlan(plan, walkBounds, zoomToFit, frontAngle);
+    if (zoomToFit && !walker.active) fit();
     showSelection(selectedId);
     schedule();
   }
@@ -240,6 +269,7 @@ export function createPlanViewport(
     camera.right = aspect;
     camera.zoom *= hadSize ? Math.min(1, aspect / previousAspect) : 1;
     camera.updateProjectionMatrix();
+    walker.resize(aspect);
     renderer.setSize(width, height, false);
     schedule();
   }
@@ -249,14 +279,32 @@ export function createPlanViewport(
   resize();
 
   function onDown(event: PointerEvent) {
-    if (event.button === 0 && event.isPrimary) {
+    if (walker.active) {
+      if (event.button === 0 && !lookPointer) {
+        lookPointer = { x: event.clientX, y: event.clientY, id: event.pointerId };
+        canvas.setPointerCapture(event.pointerId);
+      }
+      return;
+    }
+    if (event.button === 0 && event.isPrimary && !furniture.dragging) {
       pointerDown = { x: event.clientX, y: event.clientY, id: event.pointerId };
     } else {
       pointerDown = null;
     }
   }
 
+  function onMove(event: PointerEvent) {
+    if (!walker.active || event.pointerId !== lookPointer?.id) return;
+    walker.look(event.clientX - lookPointer.x, event.clientY - lookPointer.y);
+    lookPointer.x = event.clientX;
+    lookPointer.y = event.clientY;
+  }
+
   function onUp(event: PointerEvent) {
+    if (walker.active) {
+      if (lookPointer?.id === event.pointerId) lookPointer = null;
+      return;
+    }
     const start = pointerDown;
     pointerDown = null;
     if (!start || event.pointerId !== start.id || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
@@ -278,8 +326,32 @@ export function createPlanViewport(
     pick(null, onFloor && { x: onFloor.x, y: onFloor.z });
   }
 
-  function onCancel() {
+  function onCancel(event: PointerEvent) {
+    if (lookPointer?.id === event.pointerId) lookPointer = null;
     pointerDown = null;
+    furniture.cancel();
+  }
+
+  function releaseWalkInputs() {
+    if (lookPointer && canvas.hasPointerCapture(lookPointer.id)) canvas.releasePointerCapture(lookPointer.id);
+    lookPointer = null;
+    walker.stop();
+  }
+
+  function enterWalk() {
+    if (!currentPlan || bounds.isEmpty() || !walker.enter(selectedId, frontAngle)) return false;
+    pointerDown = null;
+    controls.enabled = false;
+    updatePlan(currentPlan);
+    return true;
+  }
+
+  function exitWalk() {
+    if (!walker.active) return;
+    releaseWalkInputs();
+    walker.exit();
+    controls.enabled = true;
+    if (currentPlan) updatePlan(currentPlan);
   }
 
   function onLost(event: Event) {
@@ -289,18 +361,43 @@ export function createPlanViewport(
 
   controls.addEventListener('change', schedule);
   canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onCancel);
+  window.addEventListener('blur', releaseWalkInputs);
   canvas.addEventListener('webglcontextlost', onLost);
 
   return {
     updatePlan,
     select: showSelection,
     fit,
+    enterWalk,
+    exitWalk,
+    resetWalk() {
+      releaseWalkInputs();
+      walker.reset(selectedId, frontAngle);
+      schedule();
+    },
+    stopWalking: releaseWalkInputs,
+    walkInput(key: string, direction: WalkDirection | null) {
+      walker.setInput(key, direction);
+    },
+    stepWalk(direction: WalkDirection) {
+      walker.step(direction);
+    },
+    lookWalk(dx: number, dy: number) {
+      walker.look(dx, dy);
+    },
+    setFurnitureMode(mode: FurnitureEditMode | null) {
+      furniture.setMode(mode);
+    },
+    setFurnitureSnap: furniture.setSnap,
+    nudgeFurniture: furniture.nudge,
+    cancelFurniture: furniture.cancel,
     setFrontAngle(angle: number) { frontAngle = angle; },
     cut(enabled: boolean) {
       cutaway = enabled;
-      model?.setCutaway(enabled);
+      model?.setCutaway(enabled && !walker.active);
       renderer.shadowMap.needsUpdate = true;
       schedule();
     },
@@ -319,7 +416,9 @@ export function createPlanViewport(
     },
     snapshot(transparent = false) {
       const wasSelected = selected?.visible;
+      const handlesVisible = furniture.helper.visible;
       if (selected) selected.visible = false;
+      furniture.helper.visible = false;
       if (transparent) {
         renderer.setClearAlpha(0);
         ground.visible = false;
@@ -333,6 +432,7 @@ export function createPlanViewport(
         return output;
       } finally {
         if (selected && wasSelected !== undefined) selected.visible = wasSelected;
+        furniture.helper.visible = handlesVisible;
         if (transparent) {
           renderer.setClearAlpha(1);
           ground.visible = true;
@@ -346,10 +446,14 @@ export function createPlanViewport(
       resizeObserver.disconnect();
       controls.removeEventListener('change', schedule);
       controls.dispose();
+      furniture.dispose();
       canvas.removeEventListener('pointerdown', onDown);
+      canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointercancel', onCancel);
       canvas.removeEventListener('webglcontextlost', onLost);
+      window.removeEventListener('blur', releaseWalkInputs);
+      releaseWalkInputs();
       selected?.dispose();
       model?.dispose();
       light.shadow.dispose();

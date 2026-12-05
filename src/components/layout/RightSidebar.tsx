@@ -539,7 +539,7 @@ function FurnitureProperties({ element, floorIndex }: { element: FurnitureItem; 
         label={t('field.rotation')}
         value={element.rotation}
         onChange={(v) => updateElement(floorIndex, element.id, { rotation: v })}
-        unit="\u00B0"
+        unit={'\u00B0'}
         min={0}
         max={360}
         step={5}
@@ -931,7 +931,7 @@ function ArchLineProperties({ element, floorIndex }: { element: ArchLine; floorI
         label={t('field.angle')}
         value={Math.round(angleDeg * 10) / 10}
         onChange={handleAngleChange}
-        unit="\u00B0"
+        unit={'\u00B0'}
         min={0}
         max={360}
         step={1}
