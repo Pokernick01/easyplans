@@ -1,12 +1,26 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { PlanModel } from '@/engine/geometry/plan-model';
-import type { Point } from '@/types/geometry';
+import type { Door } from '@/types/elements';
+import type { Point, Rect } from '@/types/geometry';
 import { CUTAWAY_HEIGHT, buildWebGLPlan } from './plan-scene';
 import { makeFurnitureControls } from './furniture-controls';
 import type { FurnitureEditMode, FurnitureTransform } from './furniture-controls';
 import { makeWalkCamera } from './walk-camera';
 import type { WalkDirection } from './walk-camera';
+import { defaultDoorOpen, walkDoors } from './walk-doors';
+import { buildWalkNavigation } from './walk-navigation';
+import { linkWalkStairs } from './walk-stairs';
+import type { WalkStair } from './walk-stairs';
+
+export type WalkPrompt =
+  | { kind: 'open' | 'close' }
+  | { kind: 'ascend' | 'descend' | 'climbing'; floor: string }
+  | { kind: 'threshold' | 'blocked' };
+
+type NearbyAction =
+  | { door: ReturnType<typeof walkDoors>[number]; distance: number }
+  | { stairs: WalkStair; distance: number };
 
 export type CameraView = 'orbit' | 'top' | 'front';
 
@@ -48,6 +62,8 @@ export function createPlanViewport(
   pick: (id: string | null, point: Point | null) => void,
   fail: () => void,
   commitFurniture: (id: string, transform: FurnitureTransform) => void,
+  setWalkPrompt: (prompt: WalkPrompt | null) => void,
+  changeFloor: (index: number) => void,
 ) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
@@ -99,6 +115,16 @@ export function createPlanViewport(
 
   let model: ReturnType<typeof buildWebGLPlan> | null = null;
   let currentPlan: PlanModel | null = null;
+  let neighbours: PlanModel[] = [];
+  let linkedStairs: WalkStair[] = [];
+  let nearbyDoors: ReturnType<typeof walkDoors> = [];
+  let otherStorey: { floor: string; model: ReturnType<typeof buildWebGLPlan> } | null = null;
+  let arrival: { floor: string; point: Point } | null = null;
+  let climbFloor: string | null = null;
+  let notice: 'threshold' | 'blocked' | null = null;
+  let noticeTimer = 0;
+  let promptKey = '';
+  const doorStates = new Map<string, boolean>();
   let selected: THREE.BoxHelper | null = null;
   let selectedId: string | null = null;
   let cutaway = false;
@@ -115,7 +141,7 @@ export function createPlanViewport(
   const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.012);
   const pointer = new THREE.Vector2();
   let pointerDown: { x: number; y: number; id: number } | null = null;
-  let lookPointer: { x: number; y: number; id: number } | null = null;
+  let lookPointer: { x: number; y: number; id: number; traveled: number } | null = null;
   const walker = makeWalkCamera(schedule);
   const furniture = makeFurnitureControls(camera, canvas, () => {
     renderer.shadowMap.needsUpdate = true;
@@ -138,6 +164,7 @@ export function createPlanViewport(
       frame = 0;
       try {
         walker.tick(time);
+        publishPrompt();
         draw();
         if (walker.moving) schedule();
       } catch (error) {
@@ -209,8 +236,54 @@ export function createPlanViewport(
     schedule();
   }
 
-  function updatePlan(plan: PlanModel) {
+  const doorKey = (plan: PlanModel, door: Door) => plan.floor.id + '/' + door.id;
+  const doorOpen = (plan: PlanModel, door: Door) => doorStates.get(doorKey(plan, door)) ?? defaultDoorOpen(door);
+  const optionsFor = (plan: PlanModel, stairs: WalkStair[]) => ({
+    doorOpen: (door: Door) => doorOpen(plan, door),
+    linkedStairIds: stairs.flatMap((link) => link.sourceIds),
+    stairOutlines: stairs.map((link) => link.outline),
+  });
+
+  function redrawModel() {
+    renderer.shadowMap.needsUpdate = true;
+    selected?.update();
+    schedule();
+  }
+
+  function removeOtherStorey() {
+    if (!otherStorey) return;
+    scene.remove(otherStorey.model.group);
+    otherStorey.model.dispose();
+    otherStorey = null;
+  }
+
+  function showOtherStorey(destination: PlanModel, offset: number) {
+    if (otherStorey?.floor === destination.floor.id) return otherStorey.model;
+    removeOtherStorey();
+    const stairs = linkedStairs.filter((link) =>
+      link.lower.floor.id === destination.floor.id || link.upper.floor.id === destination.floor.id);
+    const preview = buildWebGLPlan(destination, redrawModel, {
+      doorOpen: (door) => doorOpen(destination, door), stairs, stairMeshes: false,
+    });
+    preview.group.position.y = offset;
+    scene.add(preview.group);
+    otherStorey = { floor: destination.floor.id, model: preview };
+    ground.position.y = Math.min(0, offset) - 0.19;
+    renderer.shadowMap.needsUpdate = true;
+    return preview;
+  }
+
+  function updatePlan(plan: PlanModel, adjacent: PlanModel[] = neighbours, walkthrough = walker.active) {
+    if (currentPlan?.id !== plan.id) doorStates.clear();
+    if (walker.climbing) walker.cancelClimb();
+    climbFloor = null;
+    removeOtherStorey();
+    ground.position.y = -0.19;
     currentPlan = plan;
+    neighbours = adjacent;
+    linkedStairs = walkthrough ? adjacent.flatMap((other) => other.activeFloorIndex < plan.activeFloorIndex
+      ? linkWalkStairs(other, plan) : linkWalkStairs(plan, other)) : [];
+    nearbyDoors = walkthrough ? walkDoors(plan) : [];
     const key = plan.id + '/' + plan.floor.id;
     const zoomToFit = bounds.isEmpty() || key !== assetKey;
     assetKey = key;
@@ -219,16 +292,14 @@ export function createPlanViewport(
       scene.remove(model.group);
       model.dispose();
     }
-    model = buildWebGLPlan(plan, () => {
-      renderer.shadowMap.needsUpdate = true;
-      selected?.update();
-      schedule();
-    }, walker.active);
+    model = buildWebGLPlan(plan, redrawModel, walkthrough
+      ? { doorOpen: (door) => doorOpen(plan, door), stairs: linkedStairs }
+      : undefined);
     renderer.shadowMap.needsUpdate = true;
-    model.setCutaway(cutaway && !walker.active);
+    model.setCutaway(cutaway && !walkthrough);
     scene.add(model.group);
     bounds = new THREE.Box3().setFromObject(model.group);
-    plot.visible = !bounds.isEmpty();
+    plot.visible = !bounds.isEmpty() && !linkedStairs.length;
     if (plot.visible) {
       const size = bounds.getSize(new THREE.Vector3());
       const center = bounds.getCenter(new THREE.Vector3());
@@ -237,7 +308,10 @@ export function createPlanViewport(
       plot.scale.set(Math.max(0.7, size.x) + 2 * border, 0.16, Math.max(0.7, size.z) + 2 * border);
       plot.updateMatrixWorld();
       bounds.union(new THREE.Box3().setFromObject(plot));
-
+    }
+    if (!bounds.isEmpty()) {
+      const center = bounds.getCenter(new THREE.Vector3());
+      const size = bounds.getSize(new THREE.Vector3());
       const spread = Math.max(4, size.length() * 0.83);
       light.target.position.copy(center);
       light.position.copy(center).add(new THREE.Vector3(-spread * 0.6, spread * 1.36, spread * 0.75));
@@ -250,10 +324,104 @@ export function createPlanViewport(
     const walkBounds = bounds.isEmpty()
       ? { x: -1, y: -1, width: 2, height: 2 }
       : { x: bounds.min.x, y: bounds.min.z, width: bounds.max.x - bounds.min.x, height: bounds.max.z - bounds.min.z };
-    walker.updatePlan(plan, walkBounds, zoomToFit, frontAngle);
-    if (zoomToFit && !walker.active) fit();
+    const landing = arrival?.floor === plan.floor.id ? arrival.point : undefined;
+    arrival = null;
+    walker.updatePlan(plan, walkBounds, zoomToFit, frontAngle, optionsFor(plan, linkedStairs), landing);
+    if (zoomToFit && !walkthrough) fit();
     showSelection(selectedId);
     schedule();
+  }
+
+  function walkAction(pickedDoor?: string): NearbyAction | undefined {
+    if (!walker.active || walker.climbing || !currentPlan || !walker.navigation) return;
+    const origin = walker.origin;
+    const direction = walker.camera.getWorldDirection(new THREE.Vector3());
+    const distanceTo = (point: Point) => Math.hypot(point.x - origin.x, point.y - origin.y);
+    const faces = (point: Point, distance: number) => distance < 1.0 ||
+      direction.x * (point.x - origin.x) + direction.z * (point.y - origin.y) > distance * 0.12;
+    const doors = nearbyDoors.flatMap((door) => {
+      const distance = distanceTo(door.center);
+      return distance <= 2.05 && (pickedDoor ? door.door.id === pickedDoor : faces(door.center, distance)) &&
+        (door.inThreshold(origin) || door.approaches.some((point) => walker.navigation?.canReach(origin, point)))
+        ? [{ door, distance }] : [];
+    });
+    const stairs = pickedDoor ? [] : linkedStairs.flatMap((stairs) => {
+      const path = stairs.lower.floor.id === currentPlan?.floor.id ? stairs.path : stairs.path.slice().reverse();
+      const distance = distanceTo(path[0]);
+      return distance <= 1.20 && walker.navigation?.canReach(origin, path[0]) ? [{ stairs, distance: distance + 0.45 }] : [];
+    });
+    return [...doors, ...stairs].sort((a, b) => a.distance - b.distance)[0];
+  }
+
+  function publishPrompt() {
+    const action = walkAction();
+    let prompt: WalkPrompt | null = null;
+    if (climbFloor) prompt = { kind: 'climbing', floor: climbFloor };
+    else if (notice) prompt = { kind: notice };
+    else if (currentPlan && action) {
+      if ('door' in action) prompt = { kind: doorOpen(currentPlan, action.door.door) ? 'close' : 'open' };
+      else {
+        const link = action.stairs;
+        const up = link.lower.floor.id === currentPlan.floor.id;
+        const destination = up ? link.upper : link.lower;
+        showOtherStorey(destination, up ? link.height : -link.height);
+        prompt = { kind: up ? 'ascend' : 'descend', floor: destination.floor.name };
+      }
+    }
+    const key = JSON.stringify(prompt);
+    if (key !== promptKey) {
+      promptKey = key;
+      setWalkPrompt(prompt);
+    }
+  }
+
+  function showNotice(kind: 'threshold' | 'blocked') {
+    notice = kind;
+    window.clearTimeout(noticeTimer);
+    noticeTimer = window.setTimeout(() => {
+      notice = null;
+      schedule();
+    }, 2500);
+    schedule();
+  }
+
+  function interact(pickedDoor?: string) {
+    if (!currentPlan) return;
+    const action = walkAction(pickedDoor);
+    if (!action) return;
+    notice = null;
+    if ('door' in action) {
+      const { door, inThreshold } = action.door;
+      const open = doorOpen(currentPlan, door);
+      if (open && inThreshold(walker.origin)) return showNotice('threshold');
+      doorStates.set(doorKey(currentPlan, door), !open);
+      updatePlan(currentPlan);
+      return;
+    }
+    const link = action.stairs;
+    const up = link.lower.floor.id === currentPlan.floor.id;
+    const destination = up ? link.upper : link.lower;
+    const offset = up ? link.height : -link.height;
+    const path = (up ? link.path : link.path.slice().reverse()).map((point) => ({
+      ...point, elevation: point.elevation - (up ? 0 : link.height),
+    }));
+    const landing = path[path.length - 1];
+    const neighbour = showOtherStorey(destination, offset);
+    const extent = new THREE.Box3().setFromObject(neighbour.group);
+    // Without a drawn room, the stair itself defines the minimum area of the landing.
+    link.outline.forEach(({ x, y }) => extent.expandByPoint(new THREE.Vector3(x, 0, y)));
+    extent.expandByScalar(0.85);
+    const margin: Rect = { x: extent.min.x, y: extent.min.z, width: extent.max.x - extent.min.x, height: extent.max.z - extent.min.z };
+    const navigation = buildWalkNavigation(destination, margin, optionsFor(destination, [link]));
+    if (!navigation.allowed(landing)) return showNotice('blocked');
+    climbFloor = destination.floor.name;
+    releaseWalkInputs();
+    walker.climb([{ ...walker.origin, elevation: 0 }, ...path], () => {
+      arrival = { floor: destination.floor.id, point: landing };
+      ground.position.y = -0.19;
+      changeFloor(destination.activeFloorIndex);
+    });
+    redrawModel();
   }
 
   function resize() {
@@ -280,8 +448,8 @@ export function createPlanViewport(
 
   function onDown(event: PointerEvent) {
     if (walker.active) {
-      if (event.button === 0 && !lookPointer) {
-        lookPointer = { x: event.clientX, y: event.clientY, id: event.pointerId };
+      if (event.button === 0 && !lookPointer && !walker.climbing) {
+        lookPointer = { x: event.clientX, y: event.clientY, id: event.pointerId, traveled: 0 };
         canvas.setPointerCapture(event.pointerId);
       }
       return;
@@ -295,14 +463,31 @@ export function createPlanViewport(
 
   function onMove(event: PointerEvent) {
     if (!walker.active || event.pointerId !== lookPointer?.id) return;
-    walker.look(event.clientX - lookPointer.x, event.clientY - lookPointer.y);
+    const dx = event.clientX - lookPointer.x;
+    const dy = event.clientY - lookPointer.y;
+    lookPointer.traveled += Math.hypot(dx, dy);
+    walker.look(dx, dy);
     lookPointer.x = event.clientX;
     lookPointer.y = event.clientY;
   }
 
   function onUp(event: PointerEvent) {
     if (walker.active) {
-      if (lookPointer?.id === event.pointerId) lookPointer = null;
+      if (lookPointer?.id !== event.pointerId) return;
+      const travel = lookPointer.traveled + Math.hypot(event.clientX - lookPointer.x, event.clientY - lookPointer.y);
+      lookPointer = null;
+      if (travel > 7 || !model) return;
+      const rect = canvas.getBoundingClientRect();
+      pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
+      raycaster.setFromCamera(pointer, walker.camera);
+      const hit = raycaster.intersectObject(model.group).find((candidate) => candidate.object.visible);
+      for (let node = hit?.object; node; node = node.parent ?? undefined) {
+        const id = node.userData.elementId;
+        if (typeof id === 'string') {
+          interact(id);
+          break;
+        }
+      }
       return;
     }
     const start = pointerDown;
@@ -339,10 +524,16 @@ export function createPlanViewport(
   }
 
   function enterWalk() {
-    if (!currentPlan || bounds.isEmpty() || !walker.enter(selectedId, frontAngle)) return false;
+    if (!currentPlan) return false;
+    updatePlan(currentPlan, neighbours, true);
+    if (bounds.isEmpty() || !walker.enter(selectedId, frontAngle)) {
+      updatePlan(currentPlan, neighbours, false);
+      return false;
+    }
     pointerDown = null;
+    notice = null;
     controls.enabled = false;
-    updatePlan(currentPlan);
+    showSelection(selectedId);
     return true;
   }
 
@@ -350,6 +541,8 @@ export function createPlanViewport(
     if (!walker.active) return;
     releaseWalkInputs();
     walker.exit();
+    doorStates.clear();
+    notice = null;
     controls.enabled = true;
     if (currentPlan) updatePlan(currentPlan);
   }
@@ -373,8 +566,10 @@ export function createPlanViewport(
     fit,
     enterWalk,
     exitWalk,
+    interact,
     resetWalk() {
       releaseWalkInputs();
+      if (walker.climbing && currentPlan) updatePlan(currentPlan);
       walker.reset(selectedId, frontAngle);
       schedule();
     },
@@ -454,6 +649,8 @@ export function createPlanViewport(
       canvas.removeEventListener('webglcontextlost', onLost);
       window.removeEventListener('blur', releaseWalkInputs);
       releaseWalkInputs();
+      window.clearTimeout(noticeTimer);
+      removeOtherStorey();
       selected?.dispose();
       model?.dispose();
       light.shadow.dispose();

@@ -13,6 +13,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.endsWith('/three/build/three.core.js')) return 'three-core';
+          if (/\/node_modules\/(polygon-clipping|robust-predicates|splaytree)\//.test(id)) return 'floor-geometry';
         },
       },
     },

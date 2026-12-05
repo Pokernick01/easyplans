@@ -9,7 +9,7 @@ import { useProjectStore } from '@/store/project-store';
 import { useUIStore } from '@/store/ui-store';
 import { useTranslation } from '@/utils/i18n';
 import { createPlanViewport } from '@/renderer/webgl/plan-viewport';
-import type { CameraView } from '@/renderer/webgl/plan-viewport';
+import type { CameraView, WalkPrompt } from '@/renderer/webgl/plan-viewport';
 import type { FurnitureEditMode } from '@/renderer/webgl/furniture-controls';
 import type { WalkDirection } from '@/renderer/webgl/walk-camera';
 import { WalkPad } from './WalkPad';
@@ -31,6 +31,7 @@ export default function Plan3DViewer() {
   const [failed, setFailed] = useState(false);
   const [cutaway, setCutaway] = useState(false);
   const [walking, setWalking] = useState(false);
+  const [walkPrompt, setWalkPrompt] = useState<WalkPrompt | null>(null);
   const [walkError, setWalkError] = useState(false);
   const [editMode, setEditMode] = useState<FurnitureEditMode | null>(null);
   const walkToggleRef = useRef<HTMLButtonElement>(null);
@@ -42,6 +43,12 @@ export default function Plan3DViewer() {
   const panelOpen = useUIStore((s) => s.rightSidebarOpen);
   const panel = useUIStore((s) => s.rightSidebarTab);
   const floor = useProjectStore((s) => s.project.floors[s.project.activeFloorIndex]);
+  const hasAdjacentStairs = useProjectStore(({ project }) => {
+    const index = project.activeFloorIndex;
+    return [index - 1, index + 1].some((i) => Object.values(project.floors[i]?.elements ?? {}).some((element) =>
+      element.type === 'stair' && element.visible && element.width > 0.05 && element.length > 0.05 &&
+      (i < index ? element.direction !== 'down' : element.direction === 'down')));
+  });
   const t = useTranslation();
   const selected = selectedId ? floor?.elements[selectedId] : undefined;
   const furniture = selected?.type === 'furniture' && !selected.locked && selected.visible ? selected : null;
@@ -92,14 +99,21 @@ export default function Plan3DViewer() {
         const item = state.project.floors[floorIndex]?.elements[id];
         if (item?.type !== 'furniture' || item.locked || !item.visible) return;
         state.updateElement(floorIndex, id, transform);
+      }, setWalkPrompt, (index) => {
+        useUIStore.getState().clearSelection();
+        useProjectStore.getState().setActiveFloor(index);
       });
       viewportRef.current = viewport;
       const controller = viewport;
       const initial = useProjectStore.getState();
       const updatePlan = (state: typeof initial) => {
-        if (!state.project.floors[state.project.activeFloorIndex]) return;
-        controller.setFrontAngle(frontAngles[state.project.frontDirection ?? 'north'] + (state.project.northAngle ?? 0));
-        controller.updatePlan(buildPlanModelFromState(state));
+        const { project } = state;
+        const index = project.activeFloorIndex;
+        if (!project.floors[index]) return;
+        const adjacent = [index - 1, index + 1].filter((i) => project.floors[i]).map((i) =>
+          buildPlanModelFromState({ ...state, project: { ...project, activeFloorIndex: i } }));
+        controller.setFrontAngle(frontAngles[project.frontDirection ?? 'north'] + (project.northAngle ?? 0));
+        controller.updatePlan(buildPlanModelFromState(state), adjacent);
       };
       updatePlan(initial);
       controller.select(useUIStore.getState().selectedIds[0] ?? null);
@@ -108,8 +122,9 @@ export default function Plan3DViewer() {
         const current = state.project;
         const old = previous.project;
         controller.setFrontAngle(frontAngles[current.frontDirection ?? 'north'] + (current.northAngle ?? 0));
-        if (current.id === old.id &&
-            current.floors[current.activeFloorIndex] === old.floors[old.activeFloorIndex]) return;
+        const index = current.activeFloorIndex;
+        if (current.id === old.id && index === old.activeFloorIndex &&
+            [index - 1, index, index + 1].every((i) => current.floors[i] === old.floors[i])) return;
         try {
           updatePlan(state);
         } catch (error) {
@@ -167,6 +182,7 @@ export default function Plan3DViewer() {
   function endWalk() {
     viewportRef.current?.exitWalk();
     setWalking(false);
+    setWalkPrompt(null);
     const ui = useUIStore.getState();
     if (previousPanelOpen.current && !ui.rightSidebarOpen) ui.toggleRightSidebar();
     previousPanelOpen.current = false;
@@ -187,6 +203,7 @@ export default function Plan3DViewer() {
     if (walking) {
       if (key === 'escape') endWalk();
       else if (key === 'home') viewer.resetWalk();
+      else if (key === 'f') { if (!event.repeat) viewer.interact(); }
       else if (key === 'q' || key === 'e') viewer.lookWalk(key === 'q' ? -38 : 38, 0);
       else if (key === 'pageup' || key === 'pagedown') viewer.lookWalk(0, key === 'pageup' ? -32 : 32);
       else if (movementKeys[key]) viewer.walkInput('key:' + key, movementKeys[key]);
@@ -288,7 +305,7 @@ export default function Plan3DViewer() {
               viewportRef.current?.cut(!cutaway);
               setCutaway(!cutaway);
             }}>{t('viewer.cutaway')}</button>
-            <button ref={walkToggleRef} type="button" className="ep-walk-primary" disabled={empty} onClick={beginWalk}>{t('walk.enter')}</button>
+            <button ref={walkToggleRef} type="button" className="ep-walk-primary" disabled={empty && !hasAdjacentStairs} onClick={beginWalk}>{t('walk.enter')}</button>
           </>
         )}
       </div>
@@ -299,10 +316,27 @@ export default function Plan3DViewer() {
             step={(direction) => viewportRef.current?.stepWalk(direction)}
             input={(id, direction) => viewportRef.current?.walkInput(id, direction)}
           />
-          <p className="ep-walk-hint">
-            <span className="ep-walk-desktop">{t('walk.desktopHint')}</span>
-            <span className="ep-walk-touch">{t('walk.touchHint')}</span>
-          </p>
+          <div className="ep-walk-context">
+            {walkPrompt && (walkPrompt.kind === 'open' || walkPrompt.kind === 'close' ||
+              walkPrompt.kind === 'ascend' || walkPrompt.kind === 'descend') ? (
+                <button type="button" className="ep-walk-interact" aria-keyshortcuts="F" onClick={() => {
+                  canvasRef.current?.focus({ preventScroll: true });
+                  viewportRef.current?.interact();
+                }}>
+                  <span>{t('walk.' + walkPrompt.kind)}{'floor' in walkPrompt && <small>{walkPrompt.floor}</small>}</span>
+                  <kbd className="ep-walk-desktop" aria-hidden="true">F</kbd>
+                </button>
+              ) : walkPrompt ? (
+                <p className="ep-walk-hint" role="status">
+                  {t('walk.' + walkPrompt.kind)}{'floor' in walkPrompt && <strong> {walkPrompt.floor}</strong>}
+                </p>
+              ) : (
+                <p className="ep-walk-hint">
+                  <span className="ep-walk-desktop">{t('walk.desktopHint')}</span>
+                  <span className="ep-walk-touch">{t('walk.touchHint')}</span>
+                </p>
+              )}
+          </div>
         </div>
       )}
       {!walking && furniture && !stamp && (

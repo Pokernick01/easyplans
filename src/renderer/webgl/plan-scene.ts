@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import polygonClipping from 'polygon-clipping';
+import type { Polygon } from 'polygon-clipping';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { detectRooms } from '@/engine/geometry/room-detection';
 import type { PlanModel } from '@/engine/geometry/plan-model';
+import type { Point } from '@/types/geometry';
 import type { Door, FurnitureItem, Window } from '@/types/elements';
 import { generateIsometricView } from '@/engine/views/isometric';
 import { parseRgbColor } from '@/utils/colors';
@@ -10,6 +13,7 @@ import { getMaterialPreset, glazingPresets } from '@/types/materials';
 import type { GlazingMaterial, MaterialId } from '@/types/materials';
 import { loadSurfaceMaps, makeContactTexture, makeSurfaceTexture, surfaceRepeat } from './surface-textures';
 
+import type { WalkStair } from './walk-stairs';
 import { wallOpenings } from './wall-openings';
 import type { Opening } from './wall-openings';
 
@@ -58,7 +62,24 @@ function mark(group: THREE.Object3D, id: string): void {
   group.userData.elementId = id;
 }
 
-export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough = false) {
+interface WalkScene {
+  doorOpen: (door: Door) => boolean;
+  stairs: WalkStair[];
+  stairMeshes?: boolean;
+}
+
+function floorShapes(points: Point[], cuts: Point[][], sign: number): THREE.Shape[] {
+  const toRing = (ring: Point[]): Polygon => [ring.map(({ x, y }) => [x, y])];
+  const polygons = cuts.length ? polygonClipping.difference(toRing(points), ...cuts.map(toRing)) : [toRing(points)];
+  return polygons.map(([outer, ...holes]) => {
+    const path = (ring: number[][]) => ring.map(([x, y]) => new THREE.Vector2(x, y * sign));
+    const shape = new THREE.Shape(path(outer));
+    shape.holes = holes.map((hole) => new THREE.Path(path(hole)));
+    return shape;
+  });
+}
+
+export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough?: WalkScene) {
   const group = new THREE.Group();
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Map<string, THREE.MeshStandardMaterial>();
@@ -107,7 +128,7 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough 
     return material;
   }
 
-  function mesh(parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material): THREE.Mesh {
+  function mesh(parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[]): THREE.Mesh {
     geometries.add(geometry);
     const object = new THREE.Mesh(geometry, material);
     object.castShadow = object.receiveShadow = true;
@@ -213,9 +234,10 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough 
       box(parent, frame, x, height / 2, 0, strip, height, frameDepth);
     }
     box(parent, frame, mid, height - strip / 2, 0, width, strip, frameDepth);
-    const leafHeight = height - strip - 0.015;
+    const leafHeight = Math.max(0.001, height - strip - 0.015);
     const openingSide = ((door.swing === 'right') !== Boolean(door.flipSide)) ? 1 : -1;
     const style = door.doorStyle ?? 'single';
+    const open = walkthrough?.doorOpen(door);
 
     function leaf(hingeX: number, width: number, direction: number, angle: number, sideOffset = 0) {
       const pivot = new THREE.Group();
@@ -232,12 +254,12 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough 
     const clear = width - 2 * strip;
     if (style === 'sliding' || style === 'pocket') {
       const left = door.hinge !== 'end';
-      const slide = (left ? -1 : 1) * clear * (walkthrough ? 1 : 0.55);
+      const slide = (left ? -1 : 1) * clear * (open === undefined ? 0.55 : Number(open));
       leaf(opening.start + strip + slide, clear, 1, 0, openingSide * (wallDepth / 2 + 0.025));
     } else if (style === 'revolving') {
       for (const angle of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) leaf(mid, clear / 2, 1, angle);
     } else {
-      const openingAngle = walkthrough ? 90 : Math.min(175, Math.max(0, door.openAngle ?? 90));
+      const openingAngle = open !== undefined ? 90 * Number(open) : Math.min(175, Math.max(0, door.openAngle ?? 90));
       const angle = THREE.MathUtils.degToRad(openingAngle) * openingSide;
       if (style === 'double' || style === 'folding') {
         leaf(opening.start + strip, clear / 2, 1, angle);
@@ -300,6 +322,8 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough 
     }
   }
 
+  const floorCuts = walkthrough?.stairs.filter((link) => link.upper.floor.id === plan.floor.id).map((link) => link.outline) ?? [];
+  const ceilingCuts = walkthrough?.stairs.filter((link) => link.lower.floor.id === plan.floor.id).map((link) => link.outline) ?? [];
   if (walkthrough) {
     const walls = plan.walls.filter((wall) => wall.visible && wall.height > 0);
     const heights = new Map(walls.map((wall) => [wall.id, wall.height]));
@@ -308,8 +332,9 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough 
     plaster.emissiveIntensity = 0.20;
     for (const room of detectRooms(walls)) {
       const height = Math.min(plan.floor.height || 3, ...room.wallIds.map((id) => heights.get(id) ?? Infinity));
-      const outline = new THREE.Shape(room.polygon.map((point) => new THREE.Vector2(point.x, point.y)));
-      const ceiling = mesh(group, new THREE.ShapeGeometry(outline), plaster);
+      const shapes = floorShapes(room.polygon, ceilingCuts, 1);
+      if (!shapes.length) continue;
+      const ceiling = mesh(group, new THREE.ShapeGeometry(shapes), plaster);
       ceiling.position.y = height;
       ceiling.rotation.x = Math.PI / 2;
       ceiling.castShadow = false;
@@ -318,8 +343,9 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough 
 
   for (const room of plan.rooms) {
     if (!room.visible || room.polygon.length < 3) continue;
-    const outline = new THREE.Shape(room.polygon.map((p) => new THREE.Vector2(p.x, -p.y)));
-    const geometry = new THREE.ShapeGeometry(outline);
+    const shapes = floorShapes(room.polygon, floorCuts, -1);
+    if (!shapes.length) continue;
+    const geometry = new THREE.ShapeGeometry(shapes);
     const material = surface(room.color, room.fillPattern, false, room.material ?? plan.floor.material);
     const tile = material.userData.uvScale as number | null;
     if (tile) {
@@ -333,8 +359,22 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough 
     mark(floor, room.id);
   }
 
+  const linkedIds = new Set(walkthrough?.stairs.flatMap((link) => link.sourceIds));
+  const sideFinish = surface('#aa967b');
+  const treadFinish = surface('#c9b392', 'wood');
+  for (const link of walkthrough?.stairMeshes === false ? [] : walkthrough?.stairs ?? []) {
+    const base = link.upper.floor.id === plan.floor.id ? -link.height : 0;
+    for (const tread of link.treads) {
+      const shape = new THREE.Shape(tread.outline.map((p) => new THREE.Vector2(p.x, -p.y)));
+      const geometry = new THREE.ExtrudeGeometry(shape, { depth: tread.rise, bevelEnabled: false });
+      const item = mesh(group, geometry, [treadFinish, sideFinish]);
+      item.rotation.x = -Math.PI / 2;
+      item.position.y = base + tread.elevation - tread.rise - 0.003;
+    }
+  }
+
   for (const stair of plan.stairs) {
-    if (!stair.visible) continue;
+    if (!stair.visible || linkedIds.has(stair.id)) continue;
     const sides = surface('#a18e77');
     const tops = surface('#c0af92', 'wood');
     sides.side = tops.side = THREE.DoubleSide;
@@ -418,6 +458,23 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough 
   }
 
   plan.furniture.forEach(addFurniture);
+
+  if (walkthrough?.stairs.length) {
+    const bounds = new THREE.Box3().setFromObject(group);
+    for (const link of walkthrough.stairs) {
+      const landing = link.lower.floor.id === plan.floor.id ? link.path[0] : link.path[link.path.length - 1];
+      for (const { x, y } of [...link.outline, landing]) bounds.expandByPoint(new THREE.Vector3(x, 0, y));
+    }
+    const border = Math.max(0.42, bounds.getSize(new THREE.Vector3()).length() * 0.075);
+    const { min, max } = bounds;
+    const base = [
+      { x: min.x - border, y: min.z - border }, { x: max.x + border, y: min.z - border },
+      { x: max.x + border, y: max.z + border }, { x: min.x - border, y: max.z + border },
+    ];
+    const slab = mesh(group, new THREE.ShapeGeometry(floorShapes(base, floorCuts, -1)), surface('#d9d0bc'));
+    slab.rotation.x = -Math.PI / 2;
+    slab.castShadow = false;
+  }
 
   return {
     group,

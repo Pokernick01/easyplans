@@ -1024,6 +1024,43 @@ input[type="radio"] {
 .ep-walk-key-back { grid-area: back; }
 .ep-walk-key-left { grid-area: left; }
 .ep-walk-key-right { grid-area: right; }
+.ep-walk-context {
+  min-width: 0;
+  max-width: 250px;
+}
+.ep-walk-interact {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--ep-accent);
+  border-radius: var(--ep-radius-md);
+  background: var(--ep-accent);
+  color: #fff;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.ep-walk-interact:hover { background: #24563f; }
+.ep-walk-interact span { min-width: 0; }
+.ep-walk-interact small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.ep-walk-interact kbd {
+  padding: 3px 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 11px;
+}
 .ep-walk-hint, .ep-walk-error {
   border: 1px solid var(--ep-border);
   border-radius: var(--ep-radius-md);
@@ -1088,6 +1125,7 @@ input[type="radio"] {
 @media (max-width: 767px) {
   .ep-three-heading.is-walking { padding-block: 3px; }
   .ep-walk-hud { inset: auto 9px 12px; }
+  .ep-walk-context { max-width: 169px; }
   .ep-walk-hint { max-width: 158px; }
   .ep-walk-desktop { display: none; }
   .ep-walk-touch { display: inline; }

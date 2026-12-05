@@ -1,7 +1,9 @@
 import { detectRooms } from '@/engine/geometry/room-detection';
 import type { PlanModel } from '@/engine/geometry/plan-model';
 import { pointInPolygon, polygonBounds, polygonCentroid } from '@/engine/math/polygon';
+import type { Door } from '@/types/elements';
 import type { Point, Rect } from '@/types/geometry';
+import { defaultDoorOpen } from './walk-doors';
 import { wallOpenings } from './wall-openings';
 
 export const WALK_EYE_HEIGHT = 1.62;
@@ -28,7 +30,27 @@ function hits(box: Footprint, point: Point): boolean {
   return u * u + v * v < RADIUS * RADIUS;
 }
 
-export function buildWalkNavigation(plan: PlanModel, bounds: Rect) {
+export interface NavigationOptions {
+  doorOpen?: (door: Door) => boolean;
+  stairOutlines?: Point[][];
+  linkedStairIds?: string[];
+}
+
+function nearOutline(polygon: Point[], point: Point) {
+  if (pointInPolygon(point, polygon)) return true;
+  return polygon.some((a, index) => {
+    const b = polygon[(index + 1) % polygon.length];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length = dx * dx + dy * dy;
+    if (length === 0) return false;
+    const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length));
+    return Math.hypot(point.x - a.x - dx * t, point.y - a.y - dy * t) < RADIUS;
+  });
+}
+
+export function buildWalkNavigation(plan: PlanModel, bounds: Rect, options: NavigationOptions = {}) {
+  const doorOpen = options.doorOpen ?? defaultDoorOpen;
   const walls = plan.walls.filter((wall) => wall.visible);
   const blockers: Footprint[] = [];
   for (const wall of walls) {
@@ -39,7 +61,7 @@ export function buildWalkNavigation(plan: PlanModel, bounds: Rect) {
     const angle = Math.atan2(dy, dx);
     const openings = wallOpenings(wall, length, wall.height, plan.doors)
       .filter(({ element, start, end, top }) =>
-        element.type === 'door' && element.doorStyle !== 'revolving' &&
+        element.type === 'door' && element.doorStyle !== 'revolving' && doorOpen(element) &&
         top >= WALK_EYE_HEIGHT + 0.085 && end - start > 2 * (RADIUS + FRAME_CLEARANCE))
       .sort((a, b) => a.start - b.start);
     const putWall = (start: number, end: number) => {
@@ -65,7 +87,7 @@ export function buildWalkNavigation(plan: PlanModel, bounds: Rect) {
   }
 
   for (const stair of plan.stairs) {
-    if (!stair.visible || !stair.position || stair.width <= 0 || stair.length <= 0) continue;
+    if (!stair.visible || options.linkedStairIds?.includes(stair.id) || !stair.position || stair.width <= 0 || stair.length <= 0) continue;
     const angle = (stair.rotation ?? 0) * Math.PI / 180;
     const center = {
       x: stair.position.x + (stair.width * Math.cos(angle) - stair.length * Math.sin(angle)) / 2,
@@ -78,7 +100,16 @@ export function buildWalkNavigation(plan: PlanModel, bounds: Rect) {
   const allowed = (point: Point) =>
     point.x >= bounds.x + margin && point.x <= bounds.x + bounds.width - margin &&
     point.y >= bounds.y + margin && point.y <= bounds.y + bounds.height - margin &&
-    !blockers.some((box) => hits(box, point));
+    !blockers.some((box) => hits(box, point)) &&
+    !options.stairOutlines?.some((polygon) => nearOutline(polygon, point));
+
+  function canReach(from: Point, to: Point): boolean {
+    const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / MAX_STEP);
+    for (let i = 1; i <= steps; i++) {
+      if (!allowed({ x: from.x + (to.x - from.x) * i / steps, y: from.y + (to.y - from.y) * i / steps })) return false;
+    }
+    return true;
+  }
 
   function move(from: Point, delta: Point): Point {
     let current = { ...from };
@@ -131,5 +162,5 @@ export function buildWalkNavigation(plan: PlanModel, bounds: Rect) {
     return choose(bounds);
   }
 
-  return { allowed, move, start };
+  return { allowed, move, start, canReach };
 }
