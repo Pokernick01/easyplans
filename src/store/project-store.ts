@@ -1,3 +1,4 @@
+import type { FloorMaterial } from '@/types/materials';
 import { create } from 'zustand';
 import { temporal } from 'zundo';
 import { generateId } from '@/utils/id.ts';
@@ -56,6 +57,7 @@ interface ProjectActions {
   duplicateFloor: (index: number) => void;
   removeFloor: (index: number) => void;
   renameFloor: (index: number, name: string) => void;
+  setFloorMaterial: (index: number, material: FloorMaterial | undefined) => void;
   setActiveFloor: (index: number) => void;
   loadProject: (data: Project) => void;
   getProjectJSON: () => string;
@@ -523,6 +525,7 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
             name: `${source.name} (copy)`,
             level: state.project.floors.length,
             height: source.height,
+            material: source.material,
             elements: newElements,
           };
 
@@ -562,6 +565,15 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
               activeFloorIndex: newActiveIndex,
             }),
           };
+        });
+      },
+
+      setFloorMaterial: (index, material) => {
+        set((state) => {
+          const floor = state.project.floors[index];
+          if (!floor || floor.material === material) return state;
+          const floors = state.project.floors.map((item, i) => i === index ? { ...item, material } : item);
+          return { project: touch({ ...state.project, floors }) };
         });
       },
 

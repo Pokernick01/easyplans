@@ -75,3 +75,22 @@ export const UI_COLORS: UiColors = {
   active: '#3d3d5c',
   selection: 'rgba(108,99,255,0.25)',
 };
+
+
+/** Read the RGB channels used for rendering, with a neutral fallback for older files. */
+export function parseRgbColor(color: string): [number, number, number] {
+  const rgb = color.match(/^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)/i);
+  if (rgb) {
+    const channel = (value: string) => Math.min(255, Math.round(Number(value)));
+    return [channel(rgb[1]), channel(rgb[2]), channel(rgb[3])];
+  }
+
+  const hex = color.match(/^#([\da-f]{3}|[\da-f]{6})$/i)?.[1];
+  if (hex?.length === 3) {
+    return [parseInt(hex[0].repeat(2), 16), parseInt(hex[1].repeat(2), 16), parseInt(hex[2].repeat(2), 16)];
+  }
+  if (hex) {
+    return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+  }
+  return [200, 200, 200];
+}

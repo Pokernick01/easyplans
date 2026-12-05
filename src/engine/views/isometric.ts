@@ -1,3 +1,5 @@
+import { getMaterialPreset, glazingPresets } from '@/types/materials';
+import { parseRgbColor } from '@/utils/colors';
 import type { Point } from '@/types/geometry';
 import type { Wall, Door, Window, Room, FurnitureItem, Stair } from '@/types/elements';
 import { wallToPolygon } from '@/engine/geometry/wall-thickness';
@@ -8,6 +10,7 @@ import { classifyStamp, elevationHeight } from '@/engine/views/neufert-elevation
 // ---------------------------------------------------------------------------
 
 export interface IsoFace {
+  worldPoints?: { x: number; y: number; z: number }[];
   /** 2D projected polygon points (screen coordinates in meters). */
   points: Point[];
   /** Fill color for this face. */
@@ -101,29 +104,8 @@ export function isoProject(x: number, y: number, z: number, rotationDeg = 0, ele
 /**
  * Parse a CSS hex color (#RRGGBB or #RGB) into [r, g, b].
  */
-function parseHex(hex: string): [number, number, number] {
-  let r = 0;
-  let g = 0;
-  let b = 0;
-  const h = hex.replace('#', '');
-  if (h.length === 3) {
-    r = parseInt(h[0] + h[0], 16);
-    g = parseInt(h[1] + h[1], 16);
-    b = parseInt(h[2] + h[2], 16);
-  } else if (h.length >= 6) {
-    r = parseInt(h.substring(0, 2), 16);
-    g = parseInt(h.substring(2, 4), 16);
-    b = parseInt(h.substring(4, 6), 16);
-  }
-  return [r, g, b];
-}
-
-/**
- * Apply a brightness factor to a hex color.
- * factor > 1 = lighter, factor < 1 = darker.
- */
 function adjustBrightness(hex: string, factor: number): string {
-  const [r, g, b] = parseHex(hex);
+  const [r, g, b] = parseRgbColor(hex);
   const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
   return `rgb(${clamp(r * factor)},${clamp(g * factor)},${clamp(b * factor)})`;
 }
@@ -264,7 +246,7 @@ function wallPatternTint(baseColor: string, pattern?: string): string {
     stucco: (r, g, b) => [r + 35, g + 32, b + 25],
     plaster: (r, g, b) => [r + 35, g + 33, b + 28],
   };
-  const [r, g, b] = parseHex(baseColor);
+  const [r, g, b] = parseRgbColor(baseColor);
   const tintFn = tints[pattern];
   if (!tintFn) return baseColor;
   const [tr, tg, tb] = tintFn(r, g, b);
@@ -357,6 +339,7 @@ function generateStraightStairSegment(
 
     // Tread (top face)
     faces.push({
+      worldPoints: top3D,
       points: top3D.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
       color: adjustBrightness(baseColor, 1.25),
       depth: averageDepth(top3D, rotationDeg, elevationDeg),
@@ -370,50 +353,42 @@ function generateStraightStairSegment(
       : [botLocal[0], botLocal[1], topLocal[1], topLocal[0]];
     const rf3D = riserFront.map(toWorld);
     faces.push({
+      worldPoints: rf3D,
       points: rf3D.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
       color: adjustBrightness(baseColor, 0.85),
       depth: averageDepth(rf3D, rotationDeg, elevationDeg),
       type: 'stair-riser',
     });
 
-    // Back riser (at yB)
-    const riserBack = yDir > 0
-      ? [botLocal[3], botLocal[2], topLocal[2], topLocal[3]]
-      : [botLocal[2], botLocal[3], topLocal[3], topLocal[2]];
-    const rb3D = riserBack.map(toWorld);
-    faces.push({
-      points: rb3D.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
-      color: adjustBrightness(baseColor, 0.9),
-      depth: averageDepth(rb3D, rotationDeg, elevationDeg),
-      type: 'stair-riser',
-    });
-
-    // Side faces (perpendicular to travel, along X)
-    if (i === 0) {
-      const sQuad = [
-        { x: swLocalX, y: slLocalY, z: zBottom },
-        { x: swLocalX, y: elLocalY, z: zBottom },
-        { x: swLocalX, y: elLocalY, z: zBottom + steps * rh },
-        { x: swLocalX, y: slLocalY, z: zBottom + steps * rh },
+    // The pitch follows the stepped profile. Cap only the exposed end of the run.
+    if (i === steps - 1) {
+      const endFace = [
+        { x: swLocalX, y: yB, z: zBottom },
+        { x: ewLocalX, y: yB, z: zBottom },
+        topLocal[2],
+        topLocal[3],
       ].map(toWorld);
       faces.push({
-        points: sQuad.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
-        color: adjustBrightness(baseColor, 0.65),
-        depth: averageDepth(sQuad, rotationDeg, elevationDeg),
+        worldPoints: endFace,
+        points: endFace.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
+        color: adjustBrightness(baseColor, 0.9),
+        depth: averageDepth(endFace, rotationDeg, elevationDeg),
         type: 'stair-riser',
       });
     }
-    if (i === steps - 1) {
-      const eQuad = [
-        { x: ewLocalX, y: slLocalY, z: zBottom },
-        { x: ewLocalX, y: elLocalY, z: zBottom },
-        { x: ewLocalX, y: elLocalY, z: zBottom + steps * rh },
-        { x: ewLocalX, y: slLocalY, z: zBottom + steps * rh },
+
+    for (const [left, right] of [[0, 3], [2, 1]]) {
+      const side = [
+        { ...botLocal[left], z: zBottom },
+        { ...botLocal[right], z: zBottom },
+        topLocal[right],
+        topLocal[left],
       ].map(toWorld);
       faces.push({
-        points: eQuad.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
+        worldPoints: side,
+        points: side.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
         color: adjustBrightness(baseColor, 0.68),
-        depth: averageDepth(eQuad, rotationDeg, elevationDeg),
+        depth: averageDepth(side, rotationDeg, elevationDeg),
         type: 'stair-riser',
       });
     }
@@ -498,7 +473,7 @@ export function generateIsometricView(
 
   for (const wall of walls) {
     const baseFillColor = wall.fillColor ?? '#d3d3d3';
-    const baseColor = wallPatternTint(baseFillColor, wall.fillPattern);
+    const baseColor = getMaterialPreset(wall.material)?.color ?? wallPatternTint(baseFillColor, wall.fillPattern);
 
     // Get the 4-corner floor polygon from wall-thickness utility
     // Order: [startLeft, endLeft, endRight, startRight]
@@ -613,12 +588,9 @@ export function generateIsometricView(
     const perp = wallPerp(wall);
     const halfThick = wall.thickness / 2;
     const leafThickness = 0.04;
-    const leafColor = '#c8b896';
+    const leafColor = getMaterialPreset(door.material)?.color ?? '#c8b896';
 
     // Hinge side (front face = left side of wall centerline, back face = right side)
-    const hingeSign = door.hinge === 'start' ? 1 : -1; // +1=hinge at tStart, -1=hinge at tEnd
-
-    const hingeT = door.hinge === 'start' ? tStart : tEnd;
     const openRad = ((door.openAngle ?? 90) * Math.PI) / 180;
 
     // Determine if leaf should be on front or back face
@@ -628,17 +600,17 @@ export function generateIsometricView(
     if (style === 'single' || style === 'double') {
       const leafCount = style === 'double' ? 2 : 1;
       for (let l = 0; l < leafCount; l++) {
-        // Hinge is at the inner edge for double doors
-        const leafHingeCenter = lerpWallCenter(wall, l === 0 ? tStart : tEnd);
-        // Free edge extends along wall from hinge and swings outward
-        const extendDir = l === 0 ? 1 : -1; // which way along the wall the leaf extends
-        const leafFreeCenter = lerpWallCenter(wall, hingeT + extendDir * leafW / wLen);
+        const startHinge = leafCount === 2 ? l === 0 : door.hinge !== 'end';
+        const hingeT = startHinge ? tStart : tEnd;
+        const leafWidthT = (tEnd - tStart) / leafCount;
+        const extendDir = startHinge ? 1 : -1;
+        const leafHingeCenter = lerpWallCenter(wall, hingeT);
+        const leafFreeCenter = lerpWallCenter(wall, hingeT + extendDir * leafWidthT);
 
-        // Rotate free edge by openAngle around hinge
         const vx = leafFreeCenter.x - leafHingeCenter.x;
         const vy = leafFreeCenter.y - leafHingeCenter.y;
-        const cosA = Math.cos(openRad * (hingeSign * extendDir > 0 ? 1 : -1) * faceSign);
-        const sinA = Math.sin(openRad * (hingeSign * extendDir > 0 ? 1 : -1) * faceSign);
+        const cosA = Math.cos(openRad * faceSign * extendDir);
+        const sinA = Math.sin(openRad * faceSign * extendDir);
         const rvx = vx * cosA - vy * sinA;
         const rvy = vx * sinA + vy * cosA;
 
@@ -705,7 +677,7 @@ export function generateIsometricView(
         };
         const panelBot3D = [
           { x: panelTpt.x + perp.x * halfThick * faceSign, y: panelTpt.y + perp.y * halfThick * faceSign, z: zBottom },
-          foldPt, // same zBottom
+          { ...foldPt, z: zBottom },
           { ...foldPt, z: zTop },
           { x: panelTpt.x + perp.x * halfThick * faceSign, y: panelTpt.y + perp.y * halfThick * faceSign, z: zTop },
         ];
@@ -784,7 +756,7 @@ export function generateIsometricView(
     ];
     faces.push({
       points: glassQuad.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
-      color: 'rgba(140,200,230,0.5)',
+      color: win.glazing && Object.hasOwn(glazingPresets, win.glazing) ? glazingPresets[win.glazing].color : 'rgba(140,200,230,0.5)',
       depth: averageDepth(glassQuad, rotationDeg, elevationDeg) + 0.0005,
       type: 'window-glass',
     });
@@ -799,9 +771,11 @@ export function generateIsometricView(
     });
 
     // --- Window frame details based on style ---
+    const perp = wallPerp(wall);
+    const halfThick = wall.thickness / 2;
     const frameDepth = 0.002;
     const midT = (tStart + tEnd) / 2;
-    const frameColor = 'rgb(80,75,70)';
+    const frameColor = getMaterialPreset(win.material)?.color ?? 'rgb(80,75,70)';
 
     // Frame border (thin rectangle around glass on both faces)
     const fStart = lerpWallCenter(wall, tStart);
@@ -1140,6 +1114,7 @@ export function generateIsometricView(
       ];
       const landBot3D = landBot.map((p) => stairLocalToWorld(stair, p.x, p.y, p.z));
       faces.push({
+        worldPoints: landBot3D,
         points: landBot3D.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
         color: adjustBrightness(STAIR_COLOR, 1.3),
         depth: averageDepth(landBot3D, rotationDeg, elevationDeg),
@@ -1177,6 +1152,7 @@ export function generateIsometricView(
 
         // Tread
         faces.push({
+          worldPoints: top3D,
           points: top3D.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
           color: adjustBrightness(STAIR_COLOR, 1.25),
           depth: averageDepth(top3D, rotationDeg, elevationDeg),
@@ -1186,6 +1162,7 @@ export function generateIsometricView(
         // Riser at xA (side facing left in local)
         const riserFront = [botLocal[0], botLocal[3], topLocal[3], topLocal[0]].map(toW);
         faces.push({
+          worldPoints: riserFront,
           points: riserFront.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
           color: adjustBrightness(STAIR_COLOR, 0.85),
           depth: averageDepth(riserFront, rotationDeg, elevationDeg),
@@ -1195,6 +1172,7 @@ export function generateIsometricView(
         // Riser at xB
         const riserBack = [botLocal[1], botLocal[2], topLocal[2], topLocal[1]].map(toW);
         faces.push({
+          worldPoints: riserBack,
           points: riserBack.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
           color: adjustBrightness(STAIR_COLOR, 0.9),
           depth: averageDepth(riserBack, rotationDeg, elevationDeg),
@@ -1222,6 +1200,7 @@ export function generateIsometricView(
         { x: 0, y: runLen + land, z: midZ },
       ].map((p) => stairLocalToWorld(stair, p.x, p.y, p.z));
       faces.push({
+        worldPoints: landBot,
         points: landBot.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
         color: adjustBrightness(STAIR_COLOR, 1.3),
         depth: averageDepth(landBot, rotationDeg, elevationDeg),
@@ -1254,6 +1233,7 @@ export function generateIsometricView(
         const top3D = topLocal.map(toW);
 
         faces.push({
+          worldPoints: top3D,
           points: top3D.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
           color: adjustBrightness(STAIR_COLOR, 1.25),
           depth: averageDepth(top3D, rotationDeg, elevationDeg),
@@ -1262,6 +1242,7 @@ export function generateIsometricView(
 
         const rf = [botLocal[0], botLocal[3], topLocal[3], topLocal[0]].map(toW);
         faces.push({
+          worldPoints: rf,
           points: rf.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
           color: adjustBrightness(STAIR_COLOR, 0.85),
           depth: averageDepth(rf, rotationDeg, elevationDeg),
@@ -1270,6 +1251,7 @@ export function generateIsometricView(
 
         const rb = [botLocal[1], botLocal[2], topLocal[2], topLocal[1]].map(toW);
         faces.push({
+          worldPoints: rb,
           points: rb.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
           color: adjustBrightness(STAIR_COLOR, 0.9),
           depth: averageDepth(rb, rotationDeg, elevationDeg),
@@ -1295,6 +1277,7 @@ export function generateIsometricView(
           topPts.push(stairLocalToWorld(stair, lx, ly, zTop));
         }
         faces.push({
+          worldPoints: topPts,
           points: topPts.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
           color: adjustBrightness(STAIR_COLOR, 1.25),
           depth: averageDepth(topPts, rotationDeg, elevationDeg),
@@ -1304,6 +1287,7 @@ export function generateIsometricView(
         for (let s = 0; s < segments; s++) {
           const side3D = [botPts[s], botPts[s + 1], topPts[s + 1], topPts[s]];
           faces.push({
+            worldPoints: side3D,
             points: side3D.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
             color: adjustBrightness(STAIR_COLOR, 0.8),
             depth: averageDepth(side3D, rotationDeg, elevationDeg),
@@ -1340,6 +1324,7 @@ export function generateIsometricView(
       ].map((p) => stairLocalToWorld(stair, p.x, p.y, p.z));
 
       faces.push({
+        worldPoints: wTop,
         points: wTop.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
         color: adjustBrightness(STAIR_COLOR, 1.25),
         depth: averageDepth(wTop, rotationDeg, elevationDeg),
@@ -1348,6 +1333,7 @@ export function generateIsometricView(
       // Side quads
       const wLeft = [wBot[0], wBot[3], wTop[3], wTop[0]];
       faces.push({
+        worldPoints: wLeft,
         points: wLeft.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
         color: adjustBrightness(STAIR_COLOR, 0.7),
         depth: averageDepth(wLeft, rotationDeg, elevationDeg),
@@ -1355,6 +1341,7 @@ export function generateIsometricView(
       });
       const wRight = [wBot[1], wBot[2], wTop[2], wTop[1]];
       faces.push({
+        worldPoints: wRight,
         points: wRight.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
         color: adjustBrightness(STAIR_COLOR, 0.75),
         depth: averageDepth(wRight, rotationDeg, elevationDeg),
@@ -1395,6 +1382,7 @@ export function generateIsometricView(
         // Tread: outer arc to inner arc
         const treadPts = [...outerTop, ...innerTop.slice().reverse()];
         faces.push({
+          worldPoints: treadPts,
           points: treadPts.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
           color: adjustBrightness(STAIR_COLOR, 1.25),
           depth: averageDepth(treadPts, rotationDeg, elevationDeg),
@@ -1405,6 +1393,7 @@ export function generateIsometricView(
         for (let s = 0; s < segments; s++) {
           const side = [outerBot[s], outerBot[s + 1], outerTop[s + 1], outerTop[s]];
           faces.push({
+            worldPoints: side,
             points: side.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
             color: adjustBrightness(STAIR_COLOR, 0.75),
             depth: averageDepth(side, rotationDeg, elevationDeg),
@@ -1412,6 +1401,7 @@ export function generateIsometricView(
           });
           const innerSide = [innerBot[s], innerBot[s + 1], innerTop[s + 1], innerTop[s]];
           faces.push({
+            worldPoints: innerSide,
             points: innerSide.map((p) => isoProject(p.x, p.y, p.z, rotationDeg, elevationDeg)),
             color: adjustBrightness(STAIR_COLOR, 0.65),
             depth: averageDepth(innerSide, rotationDeg, elevationDeg),

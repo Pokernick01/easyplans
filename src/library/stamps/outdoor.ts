@@ -1,5 +1,127 @@
 import type { StampDefinition } from '@/types/library';
 
+const sedanStamp: StampDefinition = {
+    id: 'car',
+    name: 'Sedan',
+    nameEs: 'Sedán',
+    category: 'outdoor',
+    width: 4.5,
+    depth: 1.8,
+    thumbnailColor: '#e0e0e0',
+    draw(ctx, w, h) {
+      const lw = 0.01;
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = lw;
+
+      const bodyR = Math.min(w, h) * 0.12;
+
+      // Car body outline - rounded rectangle
+      ctx.lineWidth = lw * 1.5;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, w, h, bodyR);
+      ctx.stroke();
+      ctx.lineWidth = lw;
+
+      // Windshield (angled line near front)
+      const wsX = w * 0.22;
+      const pad = h * 0.06;
+      ctx.beginPath();
+      ctx.moveTo(wsX - w * 0.015, pad);
+      ctx.lineTo(wsX + w * 0.015, h - pad);
+      ctx.stroke();
+
+      // Rear window
+      const rwX = w * 0.75;
+      ctx.beginPath();
+      ctx.moveTo(rwX + w * 0.015, pad);
+      ctx.lineTo(rwX - w * 0.015, h - pad);
+      ctx.stroke();
+
+      // Wheel wells — rounded notches at four corners
+      const wheelR = h * 0.15;
+      const wheelInset = w * 0.16;
+
+      ctx.lineWidth = lw * 1.2;
+      // Front-left
+      ctx.beginPath();
+      ctx.arc(wheelInset, 0, wheelR, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+      // Front-right
+      ctx.beginPath();
+      ctx.arc(wheelInset, h, wheelR, Math.PI + 0.2, -0.2);
+      ctx.stroke();
+      // Rear-left
+      ctx.beginPath();
+      ctx.arc(w - wheelInset, 0, wheelR, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+      // Rear-right
+      ctx.beginPath();
+      ctx.arc(w - wheelInset, h, wheelR, Math.PI + 0.2, -0.2);
+      ctx.stroke();
+      ctx.lineWidth = lw;
+
+      // Door lines (2 vertical lines between wheel wells)
+      const doorX1 = w * 0.42;
+      const doorX2 = w * 0.58;
+      ctx.beginPath();
+      ctx.moveTo(doorX1, pad);
+      ctx.lineTo(doorX1, h - pad);
+      ctx.moveTo(doorX2, pad);
+      ctx.lineTo(doorX2, h - pad);
+      ctx.stroke();
+
+      // Side mirrors — small rectangles projecting from sides
+      const mirrorW = 0.06;
+      const mirrorH = 0.04;
+      const mirrorX = wsX + w * 0.03;
+      ctx.strokeRect(mirrorX, -mirrorH, mirrorW, mirrorH);
+      ctx.strokeRect(mirrorX, h, mirrorW, mirrorH);
+
+      // Hood/trunk center crease
+      ctx.lineWidth = lw * 0.7;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.05, h * 0.5);
+      ctx.lineTo(wsX - w * 0.02, h * 0.5);
+      ctx.moveTo(rwX + w * 0.02, h * 0.5);
+      ctx.lineTo(w * 0.95, h * 0.5);
+      ctx.stroke();
+    },
+  };
+
+function drawTreeSymbol(ctx: CanvasRenderingContext2D, w: number, h: number, style: 'maple' | 'pine' | 'palm') {
+  const radius = Math.min(w, h) / 2 - 0.02;
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.strokeStyle = '#000';
+  ctx.fillStyle = '#000';
+  ctx.lineWidth = 0.012;
+  if (style === 'palm') {
+    for (let i = 0; i < 7; i++) {
+      ctx.rotate(2 * Math.PI / 7);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(radius * 0.48, -radius * 0.35, radius, 0);
+      ctx.quadraticCurveTo(radius * 0.46, radius * 0.14, 0, 0);
+      ctx.stroke();
+    }
+  } else {
+    const steps = style === 'pine' ? 30 : 60;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const angle = i * Math.PI * 2 / steps;
+      const r = radius * (style === 'pine' ? (i % 2 ? 0.68 : 1) : 0.88 + 0.10 * Math.sin(angle * 7));
+      if (i === 0) ctx.moveTo(Math.cos(angle) * r, Math.sin(angle) * r);
+      else ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, 0.065, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 export const outdoorStamps: StampDefinition[] = [
   // -----------------------------------------------------------------------
   // tree-small  2.0 x 2.0 m
@@ -179,92 +301,61 @@ export const outdoorStamps: StampDefinition[] = [
   // Neufert plan-view car: rounded body, windshield/rear window, wheel
   // wells, side mirrors, door lines
   // -----------------------------------------------------------------------
+  sedanStamp,
   {
-    id: 'car',
-    name: 'Car',
-    nameEs: 'Coche',
-    category: 'outdoor',
-    width: 4.5,
-    depth: 1.8,
-    thumbnailColor: '#e0e0e0',
-    draw(ctx, w, h) {
-      const lw = 0.01;
+    ...sedanStamp,
+    id: 'car-suv',
+    name: 'SUV',
+    nameEs: 'SUV',
+    width: 4.69,
+    depth: 1.91,
+  },
+  {
+    ...sedanStamp,
+    id: 'car-pickup',
+    name: 'Pickup truck',
+    nameEs: 'Camioneta pickup',
+    width: 5.21,
+    depth: 2.02,
+    draw(ctx, width, depth) {
+      sedanStamp.draw(ctx, width, depth);
+      ctx.save();
       ctx.strokeStyle = '#000';
-      ctx.lineWidth = lw;
-
-      const bodyR = Math.min(w, h) * 0.12;
-
-      // Car body outline - rounded rectangle
-      ctx.lineWidth = lw * 1.5;
-      ctx.beginPath();
-      ctx.roundRect(0, 0, w, h, bodyR);
-      ctx.stroke();
-      ctx.lineWidth = lw;
-
-      // Windshield (angled line near front)
-      const wsX = w * 0.22;
-      const pad = h * 0.06;
-      ctx.beginPath();
-      ctx.moveTo(wsX - w * 0.015, pad);
-      ctx.lineTo(wsX + w * 0.015, h - pad);
-      ctx.stroke();
-
-      // Rear window
-      const rwX = w * 0.75;
-      ctx.beginPath();
-      ctx.moveTo(rwX + w * 0.015, pad);
-      ctx.lineTo(rwX - w * 0.015, h - pad);
-      ctx.stroke();
-
-      // Wheel wells — rounded notches at four corners
-      const wheelR = h * 0.15;
-      const wheelInset = w * 0.16;
-
-      ctx.lineWidth = lw * 1.2;
-      // Front-left
-      ctx.beginPath();
-      ctx.arc(wheelInset, 0, wheelR, 0.2, Math.PI - 0.2);
-      ctx.stroke();
-      // Front-right
-      ctx.beginPath();
-      ctx.arc(wheelInset, h, wheelR, Math.PI + 0.2, -0.2);
-      ctx.stroke();
-      // Rear-left
-      ctx.beginPath();
-      ctx.arc(w - wheelInset, 0, wheelR, 0.2, Math.PI - 0.2);
-      ctx.stroke();
-      // Rear-right
-      ctx.beginPath();
-      ctx.arc(w - wheelInset, h, wheelR, Math.PI + 0.2, -0.2);
-      ctx.stroke();
-      ctx.lineWidth = lw;
-
-      // Door lines (2 vertical lines between wheel wells)
-      const doorX1 = w * 0.42;
-      const doorX2 = w * 0.58;
-      ctx.beginPath();
-      ctx.moveTo(doorX1, pad);
-      ctx.lineTo(doorX1, h - pad);
-      ctx.moveTo(doorX2, pad);
-      ctx.lineTo(doorX2, h - pad);
-      ctx.stroke();
-
-      // Side mirrors — small rectangles projecting from sides
-      const mirrorW = 0.06;
-      const mirrorH = 0.04;
-      const mirrorX = wsX + w * 0.03;
-      ctx.strokeRect(mirrorX, -mirrorH, mirrorW, mirrorH);
-      ctx.strokeRect(mirrorX, h, mirrorW, mirrorH);
-
-      // Hood/trunk center crease
-      ctx.lineWidth = lw * 0.7;
-      ctx.beginPath();
-      ctx.moveTo(w * 0.05, h * 0.5);
-      ctx.lineTo(wsX - w * 0.02, h * 0.5);
-      ctx.moveTo(rwX + w * 0.02, h * 0.5);
-      ctx.lineTo(w * 0.95, h * 0.5);
-      ctx.stroke();
+      ctx.lineWidth = 0.012;
+      ctx.strokeRect(width * 0.64, depth * 0.105, width * 0.30, depth * 0.79);
+      ctx.restore();
     },
+  },
+
+  {
+    id: 'tree-maple',
+    name: 'Autumn maple',
+    nameEs: 'Arce otoñal',
+    category: 'outdoor',
+    width: 4.1,
+    depth: 3.9,
+    thumbnailColor: '#e5c7b1',
+    draw: (ctx, w, h) => drawTreeSymbol(ctx, w, h, 'maple'),
+  },
+  {
+    id: 'tree-pine',
+    name: 'Pine',
+    nameEs: 'Pino',
+    category: 'outdoor',
+    width: 3.4,
+    depth: 3.4,
+    thumbnailColor: '#b9ccbf',
+    draw: (ctx, w, h) => drawTreeSymbol(ctx, w, h, 'pine'),
+  },
+  {
+    id: 'tree-palm',
+    name: 'Palm',
+    nameEs: 'Palmera',
+    category: 'outdoor',
+    width: 3.8,
+    depth: 3.5,
+    thumbnailColor: '#c3d1af',
+    draw: (ctx, w, h) => drawTreeSymbol(ctx, w, h, 'palm'),
   },
 
   // -----------------------------------------------------------------------

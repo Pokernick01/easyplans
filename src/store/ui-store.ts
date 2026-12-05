@@ -31,6 +31,7 @@ interface UIState {
   supportDialogOpen: boolean;
   suggestionDialogOpen: boolean;
   rightSidebarOpen: boolean;
+  rightSidebarTab: 'properties' | 'library';
   leftSidebarOpen: boolean;
   isMobile: boolean;
   activeArchLineStyle: ArchLineStyle;
@@ -87,6 +88,7 @@ interface UIActions {
   setSupportDialogOpen: (open: boolean) => void;
   setSuggestionDialogOpen: (open: boolean) => void;
   toggleRightSidebar: () => void;
+  setRightSidebarTab: (tab: 'properties' | 'library') => void;
   toggleLeftSidebar: () => void;
   setIsMobile: (isMobile: boolean) => void;
   setArchLineStyle: (style: ArchLineStyle) => void;
@@ -146,6 +148,7 @@ export const useUIStore = create<UIState & UIActions>()((set) => ({
   supportDialogOpen: false,
   suggestionDialogOpen: false,
   rightSidebarOpen: !INITIAL_IS_MOBILE,
+  rightSidebarTab: 'properties',
   leftSidebarOpen: !INITIAL_IS_MOBILE,
   isMobile: INITIAL_IS_MOBILE,
   activeArchLineStyle: 'colindancia',
@@ -224,7 +227,7 @@ export const useUIStore = create<UIState & UIActions>()((set) => ({
     set({ isDirty: true }),
 
   markClean: () =>
-    set({ isDirty: false }),
+    set((state) => state.isDirty ? { isDirty: false } : state),
 
   toggleGrid: () =>
     set((s) => ({ showGrid: !s.showGrid })),
@@ -252,6 +255,8 @@ export const useUIStore = create<UIState & UIActions>()((set) => ({
 
   setSuggestionDialogOpen: (open) =>
     set({ suggestionDialogOpen: open }),
+
+  setRightSidebarTab: (tab) => set({ rightSidebarTab: tab }),
 
   toggleRightSidebar: () =>
     set((s) => ({ rightSidebarOpen: !s.rightSidebarOpen })),

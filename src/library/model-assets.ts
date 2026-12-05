@@ -1,0 +1,28 @@
+export type ModelGroup = 'interior' | 'vehicles' | 'landscape';
+
+export const modelAssets: Record<string, { file: string; height: number; group?: ModelGroup }> = {
+  chair: { file: 'chair', height: 0.88 },
+  'dining-table': { file: 'table', height: 0.79 },
+  'sofa-2seat': { file: 'sofa', height: 0.83 },
+  'sofa-3seat': { file: 'sofa', height: 0.83 },
+  'bed-single': { file: 'bed', height: 0.95 },
+  'bed-double': { file: 'bed', height: 0.95 },
+  toilet: { file: 'toilet', height: 0.75 },
+  sink: { file: 'sink', height: 0.96 },
+  armchair: { file: 'armchair', height: 0.86 },
+  desk: { file: 'desk', height: 0.78 },
+  'coffee-table': { file: 'coffee-table', height: 0.44 },
+  'dining-table-round': { file: 'round-table', height: 0.79 },
+  bookshelf: { file: 'bookshelf', height: 1.82 },
+  bench: { file: 'bench', height: 0.87 },
+  'floor-lamp': { file: 'lamp', height: 1.55 },
+  car: { file: 'sedan', height: 1.43, group: 'vehicles' },
+  'car-suv': { file: 'suv', height: 1.72, group: 'vehicles' },
+  'car-pickup': { file: 'pickup', height: 1.82, group: 'vehicles' },
+  'tree-small': { file: 'tree', height: 3.15, group: 'landscape' },
+  'tree-large': { file: 'tree', height: 5.2, group: 'landscape' },
+  'tree-maple': { file: 'maple', height: 4.7, group: 'landscape' },
+  'tree-pine': { file: 'pine', height: 7.0, group: 'landscape' },
+  'tree-palm': { file: 'palm', height: 5.4, group: 'landscape' },
+  bush: { file: 'shrub', height: 0.9, group: 'landscape' },
+};

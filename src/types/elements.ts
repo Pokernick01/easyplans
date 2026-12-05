@@ -1,3 +1,4 @@
+import type { DoorMaterial, FloorMaterial, GlazingMaterial, WallMaterial, WindowMaterial } from './materials';
 import type { Point } from './geometry.ts';
 
 // ---------------------------------------------------------------------------
@@ -85,6 +86,7 @@ export interface BaseElement {
 
 export interface Wall extends BaseElement {
   type: 'wall';
+  material?: WallMaterial;
   /** Centerline start point (meters). */
   start: Point;
   /** Centerline end point (meters). */
@@ -109,6 +111,7 @@ export interface Wall extends BaseElement {
 
 export interface Door extends BaseElement {
   type: 'door';
+  material?: DoorMaterial;
   /** ID of the wall this door belongs to. */
   wallId: string;
   /** Parametric position along the wall (0 = start, 1 = end). */
@@ -135,6 +138,8 @@ export interface Door extends BaseElement {
 
 export interface Window extends BaseElement {
   type: 'window';
+  material?: WindowMaterial;
+  glazing?: GlazingMaterial;
   /** ID of the wall this window belongs to. */
   wallId: string;
   /** Parametric position along the wall (0 = start, 1 = end). */
@@ -155,6 +160,7 @@ export interface Window extends BaseElement {
 
 export interface Room extends BaseElement {
   type: 'room';
+  material?: FloorMaterial;
   /** IDs of walls that form this room's boundary. */
   wallIds: string[];
   /** Closed polygon describing the room outline. */

@@ -179,9 +179,8 @@ export function TopBar() {
 
   return (
     <div
-      className="flex items-center justify-between shrink-0 select-none"
+      className="ep-topbar flex items-center justify-between shrink-0 select-none"
       style={{
-        height: isMobile ? 40 : 46,
         background: '#ece8e1',
         borderBottom: '1px solid rgba(180,172,160,0.4)',
         minWidth: 0,
@@ -192,7 +191,7 @@ export function TopBar() {
       }}
     >
       {/* Left: Logo + Language toggle */}
-      <div className="flex items-center gap-3 shrink-0">
+      <div className="ep-topbar-brand flex items-center gap-3 shrink-0">
         <span
           style={{
             fontFamily: "'Playfair Display', Georgia, serif",
@@ -232,13 +231,11 @@ export function TopBar() {
 
       {/* Center: View mode tabs */}
       <div
-        className="flex items-center rounded-xl p-1 gap-0.5"
+        className="ep-topbar-views flex items-center rounded-xl p-1 gap-0.5"
         style={{
           background: 'rgba(0,0,0,0.04)',
           border: '1px solid rgba(180,172,160,0.35)',
           boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.04)',
-          flexShrink: 1,
-          overflow: 'hidden',
         }}
       >
         {VIEW_MODES.map(({ mode, labelKey, icon }) => {
@@ -250,16 +247,17 @@ export function TopBar() {
               onClick={() => setViewMode(mode)}
               className={`ep-view-tab ${isActive ? 'active' : ''}`}
               title={t(labelKey)}
+              aria-pressed={isActive}
             >
               {icon}
-              {!isMobile && t(labelKey)}
+              {t(labelKey)}
             </button>
           );
         })}
       </div>
 
       {/* Right: controls */}
-      <div className="flex items-center shrink-0" style={{ gap: isMobile ? 4 : 8 }}>
+      <div className="ep-topbar-controls flex items-center shrink-0" style={{ gap: isMobile ? 4 : 8 }}>
         {!isMobile && (
           <div className="ep-toolbar-group">
             <div className="relative" ref={scaleDropdownRef}>

@@ -12,7 +12,20 @@ const LOCAL_STORAGE_KEY = 'easyplans-autosave';
 const FILE_EXTENSION = '.easyplan';
 
 // Module-level file handle for "Save" (write to same file without picker)
-let currentFileHandle: FileSystemFileHandle | null = null;
+let currentFile: { documentVersion: number; projectId: string; handle: FileSystemFileHandle } | null = null;
+let documentVersion = 0;
+let saveInProgress = false;
+
+function isCurrentDocument(version: number, id: string): boolean {
+  return documentVersion === version && useProjectStore.getState().project.id === id;
+}
+
+function openDocument(data: Project, handle: FileSystemFileHandle | null): void {
+  useProjectStore.getState().loadProject(data);
+  documentVersion += 1;
+  currentFile = handle ? { documentVersion, projectId: data.id, handle } : null;
+  useUIStore.getState().clearSelection();
+}
 
 /** Check if the File System Access API is available */
 function hasFileSystemAccess(): boolean {
@@ -71,6 +84,8 @@ export function useProjectFile() {
   // -----------------------------------------------------------------------
 
   const loadProject = useCallback(async (): Promise<void> => {
+    const version = documentVersion;
+    const projectId = useProjectStore.getState().project.id;
     // Try File System Access API first (Chrome/Edge)
     if (hasFileSystemAccess()) {
       try {
@@ -88,8 +103,7 @@ export function useProjectFile() {
           console.error('Invalid project file: missing required fields.');
           return;
         }
-        currentFileHandle = handle; // Store handle so Save can write to the same file
-        useProjectStore.getState().loadProject(data);
+        if (isCurrentDocument(version, projectId)) openDocument(data, handle);
         return;
       } catch (err) {
         // User cancelled or API error — fall through to legacy
@@ -119,8 +133,7 @@ export function useProjectFile() {
             return;
           }
 
-          currentFileHandle = null; // Legacy load has no handle
-          useProjectStore.getState().loadProject(data);
+          if (isCurrentDocument(version, projectId)) openDocument(data, null);
         } catch (err) {
           console.error('Failed to parse project file:', err);
         }
@@ -183,40 +196,43 @@ export function useProjectFile() {
   }, []);
 
   const saveProject = useCallback(async (): Promise<boolean> => {
-    const json = useProjectStore.getState().getProjectJSON();
-    const project = useProjectStore.getState().project;
-    const defaultName = project.name.replace(/[^a-zA-Z0-9_\-\s]/g, '').replace(/\s+/g, '_').slice(0, 200) || 'project';
+    if (saveInProgress) return false;
+    saveInProgress = true;
+    const state = useProjectStore.getState();
+    const { id, name } = state.project;
+    const version = documentVersion;
+    const json = state.getProjectJSON();
+    const defaultName = name.replace(/[^a-zA-Z0-9_\-\s]/g, '').replace(/\s+/g, '_').slice(0, 200) || 'project';
 
-    // 1. If we have a file handle, write directly (no dialog)
-    if (currentFileHandle) {
-      try {
-        await writeToHandle(currentFileHandle, json);
-        return true;
-      } catch (err) {
-        console.warn('Failed to write to existing handle, falling back to picker:', err);
-        currentFileHandle = null;
-      }
-    }
-
-    // 2. Try native file picker
-    if (hasFileSystemAccess()) {
-      const handle = await pickSaveFile(defaultName);
-      if (handle) {
+    try {
+      const target = currentFile;
+      if (target?.documentVersion === version && target.projectId === id) {
         try {
-          currentFileHandle = handle;
-          await writeToHandle(handle, json);
-          return true;
+          await writeToHandle(target.handle, json);
+          return isCurrentDocument(version, id);
         } catch (err) {
-          console.warn('Failed to save to selected file handle:', err);
-          currentFileHandle = null;
-          return false;
+          console.warn('Failed to write to existing handle, falling back to picker:', err);
+          if (!isCurrentDocument(version, id)) return false;
+          currentFile = null;
         }
       }
-      return false; // User cancelled
-    }
 
-    // 3. Legacy fallback
-    return legacySave(json, defaultName);
+      if (!hasFileSystemAccess()) return legacySave(json, defaultName);
+
+      const handle = await pickSaveFile(defaultName);
+      if (!handle || !isCurrentDocument(version, id)) return false;
+      try {
+        await writeToHandle(handle, json);
+        if (!isCurrentDocument(version, id)) return false;
+        currentFile = { documentVersion: version, projectId: id, handle };
+        return true;
+      } catch (err) {
+        console.warn('Failed to save to selected file handle:', err);
+        return false;
+      }
+    } finally {
+      saveInProgress = false;
+    }
   }, [writeToHandle, pickSaveFile, legacySave]);
 
   const createNewProjectWithPrompt = useCallback(async (): Promise<void> => {
@@ -233,6 +249,8 @@ export function useProjectFile() {
     }
 
     useProjectStore.getState().newProject();
+    documentVersion += 1;
+    currentFile = null;
     const ui = useUIStore.getState();
     ui.clearSelection();
     ui.markDirty();

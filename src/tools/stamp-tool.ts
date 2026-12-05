@@ -51,12 +51,12 @@ export class StampTool implements BaseTool {
 
     if (!stampId) return; // No stamp selected
 
-    const snapped = this.snap(worldPos);
-    this.placeStamp(snapped, stampId);
+    const snapped = snapStampPosition(worldPos);
+    placeFurnitureStamp(snapped, stampId, this.rotation);
   }
 
   onMouseMove(worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
-    this.previewPos = this.snap(worldPos);
+    this.previewPos = snapStampPosition(worldPos);
   }
 
   onMouseUp(_worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
@@ -96,47 +96,44 @@ export class StampTool implements BaseTool {
       },
     };
   }
+}
 
-  // -----------------------------------------------------------------------
-  // Internal helpers
-  // -----------------------------------------------------------------------
+/** Snap a position to the grid. */
+export function snapStampPosition(worldPos: Point): Point {
+  const ui = useUIStore.getState();
 
-  /** Snap a position to the grid. */
-  private snap(worldPos: Point): Point {
-    const ui = useUIStore.getState();
+  if (!ui.snapEnabled) return worldPos;
 
-    if (!ui.snapEnabled) return worldPos;
+  const result = findBestSnap(worldPos, {
+    gridSize: ui.gridSize,
+    targets: [],
+    threshold: SNAP_THRESHOLD * 0.01,
+  });
 
-    const result = findBestSnap(worldPos, {
-      gridSize: ui.gridSize,
-      targets: [],
-      threshold: SNAP_THRESHOLD * 0.01,
-    });
+  return result.point;
+}
 
-    return result.point;
-  }
+/** Place a furniture stamp at the given position. */
+export function placeFurnitureStamp(position: Point, stampId: string, rotation: number): string {
+  const project = useProjectStore.getState();
+  const ui = useUIStore.getState();
+  const floorIndex = project.project.activeFloorIndex;
+  const stampDef = getStampById(stampId);
+  const width = stampDef?.width ?? 1;
+  const depth = stampDef?.depth ?? 1;
 
-  /** Place a furniture stamp at the given position. */
-  private placeStamp(position: Point, stampId: string): void {
-    const project = useProjectStore.getState();
-    const ui = useUIStore.getState();
-    const floorIndex = project.project.activeFloorIndex;
-    const stampDef = getStampById(stampId);
-    const width = stampDef?.width ?? 1;
-    const depth = stampDef?.depth ?? 1;
+  const id = project.addFurniture({
+    floorIndex,
+    locked: false,
+    visible: true,
+    stampId,
+    position: { x: position.x, y: position.y },
+    rotation,
+    scale: 1,
+    width,
+    depth,
+  });
 
-    project.addFurniture({
-      floorIndex,
-      locked: false,
-      visible: true,
-      stampId,
-      position: { x: position.x, y: position.y },
-      rotation: this.rotation,
-      scale: 1,
-      width,
-      depth,
-    });
-
-    ui.markDirty();
-  }
+  ui.markDirty();
+  return id;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback, useState, useEffect, useId } from 'react';
 import { useProjectStore } from '@/store/project-store.ts';
 import {
   metersToUnit,
@@ -37,6 +37,7 @@ export function UnitNumberInput({
   step: stepOverride,
   disabled = false,
 }: UnitNumberInputProps) {
+  const inputId = useId();
   const displayUnit: DisplayUnit = useProjectStore((s) => s.project.displayUnit) || 'm';
 
   const dec = unitDecimals(displayUnit);
@@ -75,6 +76,7 @@ export function UnitNumberInput({
   return (
     <div className="flex items-center justify-between gap-2 py-1">
       <label
+        htmlFor={inputId}
         className="text-xs shrink-0"
         style={{ color: '#6b6560' }}
       >
@@ -82,6 +84,7 @@ export function UnitNumberInput({
       </label>
       <div className="flex items-center gap-1 shrink-0">
         <input
+          id={inputId}
           type="number"
           value={localValue}
           onChange={(e) => setLocalValue(e.target.value)}

@@ -205,6 +205,7 @@ function FloorTab({
 // ---------------------------------------------------------------------------
 
 export function BottomBar() {
+  const modelView = useUIStore((s) => s.viewMode === 'isometric');
   const cursorWorldPos = useUIStore((s) => s.cursorWorldPos);
   const activeTool = useUIStore((s) => s.activeTool);
   const zoom = useUIStore((s) => s.zoom);
@@ -272,7 +273,7 @@ export function BottomBar() {
       }}
     >
       {/* Left: Cursor position — hidden on mobile */}
-      {!isMobile && (
+      {!isMobile && !modelView && (
         <div className="flex items-center gap-3" style={{ color: '#8a8480', minWidth: 160 }}>
           <span>
             X: <span style={{ color: '#3a3530' }}>{cx.toFixed(dec)}{uLabel}</span>
@@ -321,7 +322,7 @@ export function BottomBar() {
       </div>
 
       {/* Center: Tool name and hint */}
-      {!isMobile && (
+      {!isMobile && !modelView && (
         <div className="flex items-center gap-2 flex-1 justify-center" style={{ color: '#8a8480', minWidth: 0, overflow: 'hidden' }}>
           <span style={{ color: '#2d6a4f', fontWeight: 500, whiteSpace: 'nowrap' }}>
             {toolName(activeTool)}
@@ -342,107 +343,109 @@ export function BottomBar() {
       )}
 
       {/* Right: Zoom */}
-      <div className="flex items-center gap-1" style={{ minWidth: 120, justifyContent: 'flex-end' }}>
-        {/* Zoom-to-fit button */}
-        <button
-          type="button"
-          onClick={() => {
-            const state = useProjectStore.getState();
-            const elements = getActiveElements(state);
-            const all = Object.values(elements);
-            if (all.length === 0) return;
+      {!modelView && (
+        <div className="flex items-center gap-1" style={{ minWidth: 120, justifyContent: 'flex-end' }}>
+          {/* Zoom-to-fit button */}
+          <button
+            type="button"
+            onClick={() => {
+              const state = useProjectStore.getState();
+              const elements = getActiveElements(state);
+              const all = Object.values(elements);
+              if (all.length === 0) return;
 
-            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-            for (const el of all) {
-              if (el.type === 'wall') {
-                for (const p of [el.start, el.end]) {
-                  if (p.x < minX) minX = p.x;
-                  if (p.x > maxX) maxX = p.x;
-                  if (p.y < minY) minY = p.y;
-                  if (p.y > maxY) maxY = p.y;
+              let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+              for (const el of all) {
+                if (el.type === 'wall') {
+                  for (const p of [el.start, el.end]) {
+                    if (p.x < minX) minX = p.x;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.y < minY) minY = p.y;
+                    if (p.y > maxY) maxY = p.y;
+                  }
+                } else if (el.type === 'room') {
+                  for (const p of el.polygon) {
+                    if (p.x < minX) minX = p.x;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.y < minY) minY = p.y;
+                    if (p.y > maxY) maxY = p.y;
+                  }
+                } else if ('position' in el) {
+                  const pos = el.position as { x: number; y: number };
+                  if (pos.x < minX) minX = pos.x;
+                  if (pos.x > maxX) maxX = pos.x;
+                  if (pos.y < minY) minY = pos.y;
+                  if (pos.y > maxY) maxY = pos.y;
+                } else if ('start' in el && 'end' in el) {
+                  const s = el.start as { x: number; y: number };
+                  const e = el.end as { x: number; y: number };
+                  if (s.x < minX) minX = s.x;
+                  if (s.x > maxX) maxX = s.x;
+                  if (s.y < minY) minY = s.y;
+                  if (s.y > maxY) maxY = s.y;
+                  if (e.x < minX) minX = e.x;
+                  if (e.x > maxX) maxX = e.x;
+                  if (e.y < minY) minY = e.y;
+                  if (e.y > maxY) maxY = e.y;
                 }
-              } else if (el.type === 'room') {
-                for (const p of el.polygon) {
-                  if (p.x < minX) minX = p.x;
-                  if (p.x > maxX) maxX = p.x;
-                  if (p.y < minY) minY = p.y;
-                  if (p.y > maxY) maxY = p.y;
-                }
-              } else if ('position' in el) {
-                const pos = el.position as { x: number; y: number };
-                if (pos.x < minX) minX = pos.x;
-                if (pos.x > maxX) maxX = pos.x;
-                if (pos.y < minY) minY = pos.y;
-                if (pos.y > maxY) maxY = pos.y;
-              } else if ('start' in el && 'end' in el) {
-                const s = el.start as { x: number; y: number };
-                const e = el.end as { x: number; y: number };
-                if (s.x < minX) minX = s.x;
-                if (s.x > maxX) maxX = s.x;
-                if (s.y < minY) minY = s.y;
-                if (s.y > maxY) maxY = s.y;
-                if (e.x < minX) minX = e.x;
-                if (e.x > maxX) maxX = e.x;
-                if (e.y < minY) minY = e.y;
-                if (e.y > maxY) maxY = e.y;
               }
-            }
-            if (minX === Infinity) return;
+              if (minX === Infinity) return;
 
-            // Add padding
-            const pad = 1; // 1 meter padding
-            minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+              // Add padding
+              const pad = 1; // 1 meter padding
+              minX -= pad; minY -= pad; maxX += pad; maxY += pad;
 
-            const contentW = maxX - minX;
-            const contentH = maxY - minY;
-            if (contentW <= 0 || contentH <= 0) return;
+              const contentW = maxX - minX;
+              const contentH = maxY - minY;
+              if (contentW <= 0 || contentH <= 0) return;
 
-            // Estimate canvas size from window (approximate)
-            const canvasW = window.innerWidth - 120; // minus sidebars
-            const canvasH = window.innerHeight - 80; // minus bars
+              // Estimate canvas size from window (approximate)
+              const canvasW = window.innerWidth - 120; // minus sidebars
+              const canvasH = window.innerHeight - 80; // minus bars
 
-            // base pixels per meter = 100
-            const zoomX = canvasW / (contentW * 100);
-            const zoomY = canvasH / (contentH * 100);
-            const newZoom = Math.min(zoomX, zoomY);
+              // base pixels per meter = 100
+              const zoomX = canvasW / (contentW * 100);
+              const zoomY = canvasH / (contentH * 100);
+              const newZoom = Math.min(zoomX, zoomY);
 
-            // Center of content in world coords
-            const cx = (minX + maxX) / 2;
-            const cy = (minY + maxY) / 2;
+              // Center of content in world coords
+              const cx = (minX + maxX) / 2;
+              const cy = (minY + maxY) / 2;
 
-            // Pan so world center maps to screen center
-            const ppm = 100 * newZoom;
-            const panX = -cx * ppm;
-            const panY = -cy * ppm;
+              // Pan so world center maps to screen center
+              const ppm = 100 * newZoom;
+              const panX = -cx * ppm;
+              const panY = -cy * ppm;
 
-            useUIStore.getState().setZoom(newZoom);
-            useUIStore.getState().setPan({ x: panX, y: panY });
-          }}
-          className="ep-zoom-btn cursor-pointer"
-          style={{ fontSize: 10 }}
-          title={t('ui.zoomToFit')}
-        >
-          {'⊡'}
-        </button>
-        <button
-          type="button"
-          onClick={zoomOut}
-          className="ep-zoom-btn cursor-pointer"
-        >
-          -
-        </button>
-        <span style={{ color: '#3a3530', minWidth: 36, textAlign: 'center' }}>
-          {zoomPercent}%
-        </span>
-        <button
-          type="button"
-          onClick={zoomIn}
-          className="ep-zoom-btn cursor-pointer"
-        >
-          +
-        </button>
+              useUIStore.getState().setZoom(newZoom);
+              useUIStore.getState().setPan({ x: panX, y: panY });
+            }}
+            className="ep-zoom-btn cursor-pointer"
+            style={{ fontSize: 10 }}
+            title={t('ui.zoomToFit')}
+          >
+            {'⊡'}
+          </button>
+          <button
+            type="button"
+            onClick={zoomOut}
+            className="ep-zoom-btn cursor-pointer"
+          >
+            -
+          </button>
+          <span style={{ color: '#3a3530', minWidth: 36, textAlign: 'center' }}>
+            {zoomPercent}%
+          </span>
+          <button
+            type="button"
+            onClick={zoomIn}
+            className="ep-zoom-btn cursor-pointer"
+          >
+            +
+          </button>
 
-      </div>
+        </div>
+      )}
     </div>
   );
 }

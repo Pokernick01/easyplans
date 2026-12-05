@@ -21,6 +21,7 @@ import {
 } from '@/store/selectors.ts';
 import type { ArchLineStyle, AnyElement, ShapeKind } from '@/types/elements.ts';
 import { toolManager } from '@/tools/tool-manager.ts';
+import { t } from '@/utils/i18n';
 import { formatInUnit } from '@/utils/units.ts';
 import type { DisplayUnit } from '@/utils/units.ts';
 import { buildPlanModelFromState } from '@/engine/geometry/plan-model.ts';
@@ -180,76 +181,88 @@ export function CanvasArea() {
     // 3D view mode
     // ===================================================================
     if (viewMode === 'isometric') {
-      const isoRotation = uiState.isoRotation ?? 45;
-      const isoElevation = uiState.isoElevation ?? 30;
+      try {
+        const isoRotation = uiState.isoRotation ?? 45;
+        const isoElevation = uiState.isoElevation ?? 30;
 
-      const planModel = buildPlanModelFromState(projectState);
-      const derivedScene = buildDerivedSceneGeometry(planModel, {
-        mode: 'isometric',
-        facadeDirection: 'south',
-        sectionDirection: 'south',
-        sectionOffset: 0,
-        isoRotation,
-        isoElevation,
-      });
+        const planModel = buildPlanModelFromState(projectState);
+        const derivedScene = buildDerivedSceneGeometry(planModel, {
+          mode: 'isometric',
+          facadeDirection: 'south',
+          sectionDirection: 'south',
+          sectionOffset: 0,
+          isoRotation,
+          isoElevation,
+        });
 
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (derivedScene.kind === 'isometric') {
-        renderDerivedScene(
-          ctx,
-          width,
-          height,
-          derivedScene,
-          camera.getPixelsPerMeter(),
-          furniture,
-          projectState.project.frontDirection ?? 'north',
-          projectState.project.northAngle ?? 0,
-        );
-        // Title + preset buttons
-        ctx.save();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.fillStyle = '#666';
-        ctx.font = 'bold 14px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`VISTA 3D  \u2022  ${Math.round(isoRotation)}\u00b0 / ${Math.round(isoElevation)}\u00b0`, width / 2, 18);
-
-        // Preset view buttons
-        const presets = [
-          { label: 'Iso', rot: 45, elev: 30 },
-          { label: 'Top', rot: 0, elev: 85 },
-          { label: 'Front', rot: 0, elev: 5 },
-          { label: 'Side', rot: 90, elev: 5 },
-        ];
-        const pbW = 42, pbH = 20, pbGap = 4;
-        const pbTotalW = presets.length * (pbW + pbGap) - pbGap;
-        const pbStartX = (width - pbTotalW) / 2;
-        const pbY = 28;
-
-        for (let i = 0; i < presets.length; i++) {
-          const p = presets[i];
-          const bx = pbStartX + i * (pbW + pbGap);
-          const isActive = Math.abs(isoRotation - p.rot) < 2 && Math.abs(isoElevation - p.elev) < 2;
-
-          ctx.fillStyle = isActive ? 'rgba(45,106,79,0.85)' : 'rgba(0,0,0,0.06)';
-          ctx.beginPath();
-          ctx.roundRect(bx, pbY, pbW, pbH, 4);
-          ctx.fill();
-          ctx.strokeStyle = isActive ? '#2d6a4f' : 'rgba(0,0,0,0.2)';
-          ctx.lineWidth = 1;
-          ctx.stroke();
-
-          ctx.fillStyle = isActive ? '#fff' : '#555';
-          ctx.font = '11px sans-serif';
+        if (derivedScene.kind === 'isometric') {
+          renderDerivedScene(
+            ctx,
+            width,
+            height,
+            derivedScene,
+            camera.getPixelsPerMeter(),
+            furniture,
+            projectState.project.frontDirection ?? 'north',
+            projectState.project.northAngle ?? 0,
+          );
+          // Title + preset buttons
+          ctx.save();
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.fillStyle = '#666';
+          ctx.font = 'bold 14px sans-serif';
           ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(p.label, bx + pbW / 2, pbY + pbH / 2);
+          ctx.fillText(`VISTA 3D  \u2022  ${Math.round(isoRotation)}\u00b0 / ${Math.round(isoElevation)}\u00b0`, width / 2, 18);
+
+          // Preset view buttons
+          const presets = [
+            { label: 'Iso', rot: 45, elev: 30 },
+            { label: 'Top', rot: 0, elev: 85 },
+            { label: 'Front', rot: 0, elev: 5 },
+            { label: 'Side', rot: 90, elev: 5 },
+          ];
+          const pbW = 42, pbH = 20, pbGap = 4;
+          const pbTotalW = presets.length * (pbW + pbGap) - pbGap;
+          const pbStartX = (width - pbTotalW) / 2;
+          const pbY = 28;
+
+          for (let i = 0; i < presets.length; i++) {
+            const p = presets[i];
+            const bx = pbStartX + i * (pbW + pbGap);
+            const isActive = Math.abs(isoRotation - p.rot) < 2 && Math.abs(isoElevation - p.elev) < 2;
+
+            ctx.fillStyle = isActive ? 'rgba(45,106,79,0.85)' : 'rgba(0,0,0,0.06)';
+            ctx.beginPath();
+            ctx.roundRect(bx, pbY, pbW, pbH, 4);
+            ctx.fill();
+            ctx.strokeStyle = isActive ? '#2d6a4f' : 'rgba(0,0,0,0.2)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            ctx.fillStyle = isActive ? '#fff' : '#555';
+            ctx.font = '11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(p.label, bx + pbW / 2, pbY + pbH / 2);
+          }
+
+          // Drag hint
+          ctx.fillStyle = '#999';
+          ctx.font = '10px sans-serif';
+          ctx.fillText('Arrastra \u2194\u2195 para rotar / Drag to orbit', width / 2, pbY + pbH + 14);
+          ctx.restore();
         }
 
-        // Drag hint
-        ctx.fillStyle = '#999';
-        ctx.font = '10px sans-serif';
-        ctx.fillText('Arrastra \u2194\u2195 para rotar / Drag to orbit', width / 2, pbY + pbH + 14);
-        ctx.restore();
+      } catch (error) {
+        console.error('Basic 3D preview failed:', error);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#faf8f4';
+        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = '#534b43';
+        ctx.font = '13px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(t('viewer.basicError'), width / 2, height / 2, Math.max(0, width - 16));
       }
 
       camera.applyTransform(ctx);

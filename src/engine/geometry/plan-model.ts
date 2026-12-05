@@ -1,5 +1,5 @@
 import type { DisplayUnit } from '@/utils/units.ts';
-import type { PaperSize } from '@/types/project.ts';
+import type { Floor, PaperSize } from '@/types/project.ts';
 import type {
   ArchLine,
   DimensionLine,
@@ -46,6 +46,7 @@ export interface PlanModel {
     name: string;
     level: number;
     height: number;
+    material?: Floor['material'];
   };
   walls: Wall[];
   doors: Door[];
@@ -81,6 +82,7 @@ export function buildPlanModelFromState(state: ProjectStoreState): PlanModel {
       name: floor.name,
       level: floor.level,
       height: floor.height,
+      material: floor.material,
     },
     walls: getWalls(state),
     doors: getDoors(state),

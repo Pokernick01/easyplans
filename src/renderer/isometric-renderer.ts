@@ -1,3 +1,4 @@
+import { parseRgbColor } from '@/utils/colors';
 import type { IsoFace } from '@/engine/views/isometric';
 import type { Point } from '@/types/geometry';
 import type { FacadeDirection } from '@/types/project.ts';
@@ -15,37 +16,6 @@ const STROKE_DARKEN = 0.72; // multiplier for stroke color relative to fill
 // Helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Parse an rgb/rgba color string into [r, g, b].
- * Falls back to [200, 200, 200] if parsing fails.
- */
-function parseColor(color: string): [number, number, number] {
-  // Try rgb(r, g, b) or rgba(r, g, b, a)
-  const rgbMatch = color.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
-  if (rgbMatch) {
-    return [parseInt(rgbMatch[1]), parseInt(rgbMatch[2]), parseInt(rgbMatch[3])];
-  }
-
-  // Try hex #RRGGBB or #RGB
-  const hex = color.replace('#', '');
-  if (hex.length === 3) {
-    return [
-      parseInt(hex[0] + hex[0], 16),
-      parseInt(hex[1] + hex[1], 16),
-      parseInt(hex[2] + hex[2], 16),
-    ];
-  }
-  if (hex.length >= 6) {
-    return [
-      parseInt(hex.substring(0, 2), 16),
-      parseInt(hex.substring(2, 4), 16),
-      parseInt(hex.substring(4, 6), 16),
-    ];
-  }
-
-  return [200, 200, 200];
-}
-
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
@@ -54,7 +24,7 @@ function clamp(v: number, min: number, max: number): number {
  * Darken a color by a given factor.
  */
 function darkenColor(color: string, factor: number): string {
-  const [r, g, b] = parseColor(color);
+  const [r, g, b] = parseRgbColor(color);
   return `rgb(${clamp(Math.round(r * factor), 0, 255)},${clamp(Math.round(g * factor), 0, 255)},${clamp(Math.round(b * factor), 0, 255)})`;
 }
 
@@ -62,7 +32,7 @@ function darkenColor(color: string, factor: number): string {
  * Lighten a color by blending toward white.
  */
 function lightenColor(color: string, amount: number): string {
-  const [r, g, b] = parseColor(color);
+  const [r, g, b] = parseRgbColor(color);
   const a = clamp(amount, 0, 1);
   const lr = Math.round(r + (255 - r) * a);
   const lg = Math.round(g + (255 - g) * a);

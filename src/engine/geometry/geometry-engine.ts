@@ -1,3 +1,4 @@
+import { getMaterialPreset } from '@/types/materials';
 import type { FacadeDirection, ViewMode } from '@/types/project.ts';
 import type { Line } from '@/types/geometry.ts';
 import type { Door, Window, Wall } from '@/types/elements.ts';
@@ -220,7 +221,10 @@ export function buildDerivedSceneGeometry(
       walls,
       doors,
       windows,
-      visibleRooms,
+      visibleRooms.map((room) => {
+        const finish = getMaterialPreset(room.material ?? model.floor.material);
+        return finish ? { ...room, color: finish.color } : room;
+      }),
       floorHeight,
       view.isoRotation,
       visibleFurniture,

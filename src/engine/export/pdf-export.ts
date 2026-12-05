@@ -1,4 +1,4 @@
-import { jsPDF } from 'jspdf';
+import type { jsPDF } from 'jspdf';
 
 // ---------------------------------------------------------------------------
 // PDF Export
@@ -13,6 +13,8 @@ export interface PDFExportOptions {
   author: string;
   /** Scale string (e.g. "1:100") displayed in the title block. */
   scale: string;
+  mmPerMeter: number | null;
+  includeTitleBlock: boolean;
   /** Date string displayed in the title block. */
   date: string;
   /** Page orientation. */
@@ -58,6 +60,23 @@ function getPaperDimensions(
     return { width: h, height: w };
   }
   return { width: w, height: h };
+}
+
+export function getPrintScale(scale: string): number | null {
+  const ratio = /^1:(\d+(?:\.\d+)?)$/.exec(scale.trim());
+  const denominator = ratio ? Number(ratio[1]) : 0;
+  return Number.isFinite(denominator) && denominator > 0 ? 1000 / denominator : null;
+}
+
+export function getPDFLayout(options: Pick<PDFExportOptions, 'paperSize' | 'orientation' | 'includeTitleBlock' | 'mmPerMeter'>) {
+  const page = getPaperDimensions(options.paperSize, options.orientation);
+  const x = BORDER_MARGIN_MM + 2;
+  const y = BORDER_MARGIN_MM + 2;
+  const titleHeight = options.includeTitleBlock ? TITLE_BLOCK_HEIGHT_MM : 0;
+  const scaleHeight = options.mmPerMeter ? 10 : 0;
+  const width = page.width - 2 * x;
+  const height = page.height - 2 * y - titleHeight - scaleHeight;
+  return { page, x, y, width, height, pixelsPerMM: DPI / MM_PER_INCH };
 }
 
 // ---------------------------------------------------------------------------
@@ -172,22 +191,22 @@ function drawTitleBlock(
  *                  canvas context within the given (width, height) area.
  * @param options   Export options (paper size, metadata for title block).
  */
-export function exportToPDF(
+export async function exportToPDF(
   renderFn: (ctx: CanvasRenderingContext2D, width: number, height: number) => void,
   options: PDFExportOptions,
-): void {
+): Promise<void> {
+  const { jsPDF } = await import('jspdf');
   // --- 1. Create jsPDF instance ---
   const doc = new jsPDF({
     orientation: options.orientation === 'landscape' ? 'l' : 'p',
     unit: 'mm',
+    compress: true,
     format: options.paperSize.toLowerCase(),
   });
 
-  // --- 2. Get paper dimensions in mm ---
-  const { width: pageWidth, height: pageHeight } = getPaperDimensions(
-    options.paperSize,
-    options.orientation,
-  );
+  const layout = getPDFLayout(options);
+  const { width: pageWidth, height: pageHeight } = layout.page;
+  const mmPerMeter = options.mmPerMeter;
 
   // --- 3. Draw page border ---
   doc.setDrawColor(51, 51, 51);
@@ -199,55 +218,33 @@ export function exportToPDF(
     pageHeight - BORDER_MARGIN_MM * 2,
   );
 
-  // --- 3b. Draw title block ---
-  drawTitleBlock(doc, pageWidth, pageHeight, options);
+  if (options.includeTitleBlock) drawTitleBlock(doc, pageWidth, pageHeight, options);
 
-  // --- 4. Draw scale bar ---
-  // Parse the scale ratio to compute mm-per-meter
-  const scaleMatch = options.scale.match(/1:(\d+)/);
-  const scaleRatio = scaleMatch ? parseInt(scaleMatch[1]) : 100;
-  const mmPerMeter = 1000 / scaleRatio; // e.g. 1:100 => 10 mm/m
-
-  const scaleBarSegments = Math.min(5, Math.floor((pageWidth - BORDER_MARGIN_MM * 2 - 20) / mmPerMeter));
-  if (scaleBarSegments > 0) {
-    drawScaleBar(
-      doc,
-      BORDER_MARGIN_MM + 5,
-      pageHeight - BORDER_MARGIN_MM - TITLE_BLOCK_HEIGHT_MM - 10,
-      mmPerMeter,
-      scaleBarSegments,
-    );
+  if (mmPerMeter) {
+    const segments = Math.min(5, Math.floor((layout.width - 16) / mmPerMeter));
+    if (segments > 0) {
+      drawScaleBar(doc, layout.x + 3, layout.y + layout.height + 2, mmPerMeter, segments);
+    }
   }
 
-  // --- 5. Create offscreen canvas at 300 DPI for the drawable area ---
-  const drawableWidthMM = pageWidth - BORDER_MARGIN_MM * 2 - 4;
-  const drawableHeightMM = pageHeight - BORDER_MARGIN_MM * 2 - TITLE_BLOCK_HEIGHT_MM - 18;
-
-  const canvasWidthPx = Math.round((drawableWidthMM / MM_PER_INCH) * DPI);
-  const canvasHeightPx = Math.round((drawableHeightMM / MM_PER_INCH) * DPI);
-
   const canvas = document.createElement('canvas');
-  canvas.width = canvasWidthPx;
-  canvas.height = canvasHeightPx;
+  canvas.width = Math.round(layout.width * layout.pixelsPerMM);
+  canvas.height = Math.round(layout.height * layout.pixelsPerMM);
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
   // White background
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvasWidthPx, canvasHeightPx);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   // --- 6. Render plan content ---
-  renderFn(ctx, canvasWidthPx, canvasHeightPx);
+  renderFn(ctx, canvas.width, canvas.height);
 
-  // --- 7. Add canvas as image to PDF ---
-  const imgData = canvas.toDataURL('image/png');
+  // Keep the same pixels-per-millimeter conversion used by the plan renderer.
   doc.addImage(
-    imgData,
-    'PNG',
-    BORDER_MARGIN_MM + 2,
-    BORDER_MARGIN_MM + 2,
-    drawableWidthMM,
-    drawableHeightMM,
+    canvas, 'PNG', layout.x, layout.y,
+    canvas.width / layout.pixelsPerMM, canvas.height / layout.pixelsPerMM,
+    undefined, 'FAST',
   );
 
   // --- 8. Save PDF ---

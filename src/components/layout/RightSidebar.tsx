@@ -3,10 +3,14 @@ import type { StampDefinition } from '@/types/library.ts';
 import { useProjectStore } from '@/store/project-store.ts';
 import { useUIStore } from '@/store/ui-store.ts';
 import { NumberInput } from '@/components/shared/NumberInput.tsx';
+import { MaterialSelect } from '@/components/shared/MaterialSelect';
+import { doorMaterials, floorMaterials, glazingMaterials, wallMaterials, windowMaterials } from '@/types/materials';
 import { UnitNumberInput } from '@/components/shared/UnitNumberInput.tsx';
 import { formatAreaInUnit } from '@/utils/units.ts';
 import type { DisplayUnit } from '@/utils/units.ts';
-import { stampRegistry, getStampsByCategory } from '@/library/index.ts';
+import { allStamps, stampRegistry, getStampsByCategory } from '@/library/index.ts';
+import { modelAssets } from '@/library/model-assets';
+import type { ModelGroup } from '@/library/model-assets';
 import { categories } from '@/library/categories.ts';
 import type { CategoryInfo } from '@/library/categories.ts';
 import { useTranslation } from '@/utils/i18n.ts';
@@ -33,12 +37,6 @@ import type {
   ShapeKind,
 } from '@/types/elements.ts';
 import type { StampCategory } from '@/types/library.ts';
-
-// ---------------------------------------------------------------------------
-// Tabs
-// ---------------------------------------------------------------------------
-
-type TabId = 'properties' | 'library';
 
 const DOOR_STYLES: DoorStyle[] = ['single', 'double', 'sliding', 'pocket', 'folding', 'revolving'];
 const DOOR_STYLE_KEYS: Record<DoorStyle, string> = {
@@ -130,6 +128,10 @@ function WallProperties({ element, floorIndex }: { element: Wall; floorIndex: nu
     <div className="flex flex-col gap-1">
       <div className="text-xs font-medium mb-1" style={{ color: '#2d6a4f' }}>
         {t('prop.wall')}
+      </div>
+      <div className="ep-material-group">
+        <MaterialSelect label={t('material.finish')} value={element.material} options={wallMaterials}
+          onChange={(material) => updateElement(floorIndex, element.id, { material })} />
       </div>
       <UnitNumberInput
         label={t('field.length')}
@@ -226,6 +228,10 @@ function DoorProperties({ element, floorIndex }: { element: Door; floorIndex: nu
     <div className="flex flex-col gap-1">
       <div className="text-xs font-medium mb-1" style={{ color: '#2d6a4f' }}>
         {t('prop.door')}
+      </div>
+      <div className="ep-material-group">
+        <MaterialSelect label={t('material.finish')} value={element.material} options={doorMaterials}
+          onChange={(material) => updateElement(floorIndex, element.id, { material })} />
       </div>
       <div className="flex items-center justify-between py-1">
         <label className="text-xs" style={{ color: '#6b6560' }}>{t('field.style')}</label>
@@ -376,6 +382,12 @@ function WindowProperties({ element, floorIndex }: { element: Window; floorIndex
       <div className="text-xs font-medium mb-1" style={{ color: '#2d6a4f' }}>
         {t('prop.window')}
       </div>
+      <div className="ep-material-group">
+        <MaterialSelect label={t('material.frame')} value={element.material} options={windowMaterials}
+          onChange={(material) => updateElement(floorIndex, element.id, { material })} />
+        <MaterialSelect label={t('material.glazing')} value={element.glazing} options={glazingMaterials}
+          onChange={(glazing) => updateElement(floorIndex, element.id, { glazing })} />
+      </div>
       <div className="flex items-center justify-between py-1">
         <label className="text-xs" style={{ color: '#6b6560' }}>{t('field.style')}</label>
         <select
@@ -440,6 +452,11 @@ function RoomProperties({ element, floorIndex }: { element: Room; floorIndex: nu
     <div className="flex flex-col gap-1">
       <div className="text-xs font-medium mb-1" style={{ color: '#2d6a4f' }}>
         {t('prop.room')}
+      </div>
+      <div className="ep-material-group">
+        <MaterialSelect label={t('material.floorFinish')} value={element.material} options={floorMaterials}
+          defaultLabel={t('material.inheritFloor')}
+          onChange={(material) => updateElement(floorIndex, element.id, { material })} />
       </div>
       <div className="flex items-center justify-between py-1">
         <label className="text-xs" style={{ color: '#6b6560' }}>{t('field.label')}</label>
@@ -1366,7 +1383,22 @@ function ElementProperties({ element, floorIndex }: { element: AnyElement; floor
 // Properties Tab Content
 // ---------------------------------------------------------------------------
 
+function FloorFinishProperties({ floorIndex }: { floorIndex: number }) {
+  const material = useProjectStore((s) => s.project.floors[floorIndex]?.material);
+  const setFloorMaterial = useProjectStore((s) => s.setFloorMaterial);
+  const t = useTranslation();
+
+  return (
+    <div className="ep-floor-material">
+      <MaterialSelect label={t('material.defaultFloor')} value={material} options={floorMaterials}
+        onChange={(finish) => setFloorMaterial(floorIndex, finish)} />
+      <p>{t('material.defaultFloorHint')}</p>
+    </div>
+  );
+}
+
 function PropertiesPanel() {
+  const modelView = useUIStore((s) => s.viewMode === 'isometric');
   const selectedIds = useUIStore((s) => s.selectedIds);
   const activeTool = useUIStore((s) => s.activeTool);
   const floorIndex = useProjectStore((s) => s.project.activeFloorIndex);
@@ -1383,6 +1415,7 @@ function PropertiesPanel() {
   if (selectedIds.length === 0) {
     return (
       <div className="flex flex-col flex-1">
+        {modelView && <FloorFinishProperties floorIndex={floorIndex} />}
         {activeTool === 'archline' && <ArchLineStyleSelector />}
         {activeTool === 'door' && <DoorStyleSelector />}
         {activeTool === 'window' && <WindowStyleSelector />}
@@ -1424,28 +1457,16 @@ function PropertiesPanel() {
       {activeTool === 'window' && <WindowStyleSelector />}
       {activeTool === 'stair' && <StairStyleSelector />}
       {activeTool === 'shape' && <ShapeKindSelector />}
-      <div className="flex flex-col flex-1 px-5 py-3">
-      {/* Element ID */}
-      <div className="text-xs mb-2" style={{ color: '#6b6560' }}>
-        ID: <span style={{ color: '#2c2c2c' }}>{selectedElement.id.slice(0, 8)}...</span>
+      <div className="ep-properties-content">
         {selectedIds.length > 1 && (
-          <span style={{ color: '#6b6560' }}> (+{selectedIds.length - 1} more)</span>
+          <p className="ep-properties-selection">{selectedIds.length} {t('ui.selectedObjects')}</p>
         )}
-      </div>
-
-      {/* Properties */}
-      <ElementProperties element={selectedElement} floorIndex={floorIndex} />
-
-      {/* Delete button */}
-      <div className="mt-auto pt-4">
-        <button
-          type="button"
-          onClick={handleDelete}
-          className="ep-btn-danger cursor-pointer w-full"
-        >
-          {t('ui.delete')} {selectedIds.length > 1 ? `(${selectedIds.length})` : ''}
-        </button>
-      </div>
+        <ElementProperties element={selectedElement} floorIndex={floorIndex} />
+        <div className="ep-properties-delete">
+          <button type="button" onClick={handleDelete} className="ep-btn-danger cursor-pointer w-full">
+            {t('ui.delete')} {selectedIds.length > 1 ? '(' + selectedIds.length + ')' : ''}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -1513,23 +1534,52 @@ function StampThumbnail({ stamp, size = 48 }: { stamp: StampDefinition; size?: n
 // Library Tab Content
 // ---------------------------------------------------------------------------
 
+function ModelThumbnail({ stamp }: { stamp: StampDefinition }) {
+  const model = modelAssets[stamp.id];
+  const [missing, setMissing] = useState(false);
+  if (!model || missing) return <StampThumbnail stamp={stamp} size={48} />;
+  return (
+    <img
+      className="ep-model-thumbnail"
+      src={import.meta.env.BASE_URL + 'models/' + model.file + '.webp'}
+      width={106}
+      height={71}
+      loading="lazy"
+      alt=""
+      onError={() => setMissing(true)}
+    />
+  );
+}
+
+const modelGroups: ('all' | ModelGroup)[] = ['all', 'interior', 'vehicles', 'landscape'];
+
 function LibraryPanel() {
-  const [activeCategory, setActiveCategory] = useState<StampCategory>('furniture');
+  const modelView = useUIStore((s) => s.viewMode === 'isometric');
+  const [activeCategory, setActiveCategory] = useState<StampCategory | 'models'>(modelView ? 'models' : 'furniture');
+  const [modelGroup, setModelGroup] = useState<'all' | ModelGroup>('all');
+  const [search, setSearch] = useState('');
   const setTool = useUIStore((s) => s.setTool);
   const setActiveStamp = useUIStore((s) => s.setActiveStamp);
-  const activeStampId = useUIStore((s) => s.activeStampId);
+  const activeStampId = useUIStore((s) => s.activeTool === 'stamp' ? s.activeStampId : null);
   const lang = useUIStore((s) => s.language);
   const t = useTranslation();
 
-  const stamps = useMemo(
-    () => getStampsByCategory(activeCategory),
-    [activeCategory],
-  );
+  const stamps = useMemo(() => {
+    const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
+    const query = normalize(search.trim());
+    const candidates = activeCategory === 'models' ? allStamps.filter((stamp) => {
+      const model = modelAssets[stamp.id];
+      return model && (modelGroup === 'all' || (model.group ?? 'interior') === modelGroup);
+    }) : getStampsByCategory(activeCategory);
+    return query ? candidates.filter((stamp) => normalize(stamp.name + ' ' + stamp.nameEs).includes(query)) : candidates;
+  }, [activeCategory, modelGroup, search]);
 
   const handleStampClick = useCallback(
     (stampId: string) => {
       setActiveStamp(stampId);
       setTool('stamp');
+      const ui = useUIStore.getState();
+      if (ui.isMobile && ui.viewMode === 'isometric' && ui.rightSidebarOpen) ui.toggleRightSidebar();
     },
     [setActiveStamp, setTool],
   );
@@ -1543,31 +1593,62 @@ function LibraryPanel() {
         className="flex overflow-x-auto shrink-0 gap-0.5 p-1"
         style={{ borderBottom: '1px solid #d5cfc6' }}
       >
+        <button
+          type="button"
+          onClick={() => setActiveCategory('models')}
+          className={`ep-tab ep-library-tab ${activeCategory === 'models' ? 'active' : ''}`}
+          aria-pressed={activeCategory === 'models'}
+        >
+          {t('viewer.models')}
+        </button>
         {categories.map((cat: CategoryInfo) => (
           <button
             key={cat.id}
             type="button"
             onClick={() => setActiveCategory(cat.id)}
-            className={`ep-tab px-2 py-1 text-xs shrink-0 ${activeCategory === cat.id ? 'active' : ''}`}
+            className={`ep-tab ep-library-tab ${activeCategory === cat.id ? 'active' : ''}`}
+            aria-pressed={activeCategory === cat.id}
             title={catName(cat)}
           >
-            <span className="mr-1">{cat.icon}</span>
             {catName(cat)}
           </button>
         ))}
       </div>
 
+      <div className="ep-library-controls">
+        <input
+          type="search"
+          aria-label={t('library.search')}
+          placeholder={t('library.search')}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        {activeCategory === 'models' && (
+          <div className="ep-model-filters" role="group" aria-label={t('library.modelGroups')}>
+            {modelGroups.map((group) => (
+              <button
+                key={group}
+                type="button"
+                onClick={() => setModelGroup(group)}
+                aria-pressed={modelGroup === group}
+              >{t('library.group.' + group)}</button>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Stamp grid */}
-      <div className="flex-1 overflow-y-auto p-2">
+      <div className="ep-library-results flex-1 overflow-y-auto">
         <div className="grid grid-cols-2 gap-2">
           {stamps.map((stamp) => (
             <button
               key={stamp.id}
               type="button"
               onClick={() => handleStampClick(stamp.id)}
+              aria-pressed={activeStampId === stamp.id}
               className={`ep-stamp-item flex flex-col items-center gap-1 p-2 rounded transition-colors ${activeStampId === stamp.id ? 'selected' : ''}`}
             >
-              <StampThumbnail stamp={stamp} size={48} />
+              {activeCategory === 'models' ? <ModelThumbnail stamp={stamp} /> : <StampThumbnail stamp={stamp} size={48} />}
               <span
                 className="text-xs text-center leading-tight"
                 style={{ color: '#2c2c2c' }}
@@ -1579,7 +1660,7 @@ function LibraryPanel() {
           {stamps.length === 0 && (
             <div className="col-span-2 text-center py-4">
               <span className="text-xs" style={{ color: '#6b6560' }}>
-                {t('ui.noItems')}
+                {t(search.trim() ? 'library.noMatches' : 'ui.noItems')}
               </span>
             </div>
           )}
@@ -1594,10 +1675,19 @@ function LibraryPanel() {
 // ---------------------------------------------------------------------------
 
 export function RightSidebar() {
-  const [activeTab, setActiveTab] = useState<TabId>('properties');
+  const activeTab = useUIStore((s) => s.rightSidebarTab);
+  const setActiveTab = useUIStore((s) => s.setRightSidebarTab);
+  const modelView = useUIStore((s) => s.viewMode === 'isometric');
   const rightSidebarOpen = useUIStore((s) => s.rightSidebarOpen);
   const toggleRightSidebar = useUIStore((s) => s.toggleRightSidebar);
   const t = useTranslation();
+
+  const closePanel = () => {
+    toggleRightSidebar();
+    if (modelView) {
+      requestAnimationFrame(() => document.getElementById('viewer-' + activeTab + '-button')?.focus());
+    }
+  };
 
   if (!rightSidebarOpen) {
     return (
@@ -1612,9 +1702,9 @@ export function RightSidebar() {
         <button
           type="button"
           onClick={toggleRightSidebar}
-          className="text-xs cursor-pointer"
-          style={{ color: '#6b6560' }}
-          title="Open sidebar"
+          className="ep-inspector-open"
+          aria-label={t('ui.openInspector')}
+          title={t('ui.openInspector')}
         >
           &laquo;
         </button>
@@ -1623,8 +1713,15 @@ export function RightSidebar() {
   }
 
   return (
-    <div
-      className="flex flex-col shrink-0 overflow-hidden"
+    <aside
+      id="workspace-inspector"
+      aria-label={t('tab.' + activeTab)}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        event.stopPropagation();
+        closePanel();
+      }}
+      className={`flex flex-col shrink-0 overflow-hidden ${modelView ? 'ep-model-inspector' : ''}`}
       style={{
         width: 280,
         minWidth: 0,
@@ -1637,29 +1734,32 @@ export function RightSidebar() {
         className="flex items-center shrink-0"
         style={{ borderBottom: '1px solid #d5cfc6' }}
       >
-        {(['properties', 'library'] as TabId[]).map((tab) => (
+        {(['properties', 'library'] as const).map((tab) => (
           <button
             key={tab}
             type="button"
             onClick={() => setActiveTab(tab)}
-            className={`ep-tab flex-1 py-2 text-xs text-center ${activeTab === tab ? 'active' : ''}`}
+            aria-pressed={activeTab === tab}
+            className={`ep-tab ep-inspector-tab flex-1 text-xs text-center ${activeTab === tab ? 'active' : ''}`}
           >
             {t(`tab.${tab}`)}
           </button>
         ))}
         <button
           type="button"
-          onClick={toggleRightSidebar}
-          className="px-2 py-2 text-xs cursor-pointer"
-          style={{ color: '#6b6560', background: '#ece8e1' }}
-          title="Close sidebar"
+          onClick={closePanel}
+          className="ep-inspector-close"
+          aria-label={t('ui.closeInspector')}
+          title={t('ui.closeInspector')}
         >
-          &raquo;
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+            <path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
         </button>
       </div>
 
       {/* Tab content */}
       {activeTab === 'properties' ? <PropertiesPanel /> : <LibraryPanel />}
-    </div>
+    </aside>
   );
 }

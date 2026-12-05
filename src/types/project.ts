@@ -1,3 +1,4 @@
+import type { FloorMaterial } from './materials';
 import type { Point, Line } from './geometry.ts';
 import type { AnyElement } from './elements.ts';
 import type { DisplayUnit } from '@/utils/units.ts';
@@ -54,6 +55,7 @@ export interface Floor {
   level: number;
   /** Floor-to-floor height in meters. @default 3.0 */
   height: number;
+  material?: FloorMaterial;
   /** All architectural elements on this floor, keyed by element id. */
   elements: Record<string, AnyElement>;
 }
