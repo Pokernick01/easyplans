@@ -1,64 +1,86 @@
 import type { Point } from '@/types/geometry';
+import type { ArchLineStyle, FurnitureItem } from '@/types/elements';
+import type { ToolType } from '@/types/tools';
+import type { SnapHit } from '@/engine/snapping/object-snap';
+import type { DoorSymbol, ShapeSymbol, StairSymbol, WindowSymbol } from '@/renderer/view-renderers/plan-symbols';
+
+interface Placed {
+  position: Point;
+  rotation: number;
+}
+
+/** What a tool is about to do, drawn over the plan until it happens. */
+export type ToolPreview =
+  | { type: 'wall'; segments: Array<{ start: Point; end: Point }>; thickness: number }
+  | { type: 'archline'; start: Point; end: Point; lineStyle: ArchLineStyle }
+  | { type: 'dimension'; start: Point; end: Point; offset: number }
+  | { type: 'measure'; points: Point[]; closed: boolean }
+  | { type: 'door'; wallId: string; position: number; symbol: DoorSymbol }
+  | { type: 'window'; wallId: string; position: number; symbol: WindowSymbol }
+  | { type: 'stamp'; item: Pick<FurnitureItem, 'stampId' | 'position' | 'rotation' | 'scale' | 'width' | 'depth' | 'flipped'> }
+  | { type: 'stair'; at: Placed; symbol: StairSymbol }
+  | { type: 'shape'; at: Placed; symbol: ShapeSymbol }
+  | { type: 'room'; polygon: Point[]; area: number; taken: boolean }
+  | { type: 'marquee'; start: Point; end: Point; crossing: boolean }
+  | { type: 'erase'; ids: string[] };
+
+export interface ReadoutField {
+  label: string;
+  value: string;
+  /** The user is typing into this field. */
+  active?: boolean;
+}
+
+/** Live measurements shown next to the cursor. */
+export interface Readout {
+  at: Point;
+  fields: ReadoutField[];
+}
 
 /**
- * Abstract interface for all drawing / editing tools in the EasyPlans
- * floor-plan editor.
- *
- * Every tool is a state machine driven by mouse and keyboard events
- * forwarded from the canvas interaction layer.
+ * A drawing or editing tool. Each one is a small state machine fed by the
+ * canvas; the defaults here mean "nothing to do".
  */
-export interface BaseTool {
-  /** Unique name matching the ToolType union (e.g. 'select', 'wall'). */
-  name: string;
+export abstract class BaseTool {
+  abstract readonly name: ToolType;
+  readonly cursor: string = 'crosshair';
 
-  /** CSS cursor value used while this tool is active. */
-  cursor: string;
+  /** Snap under the cursor, for the on-canvas marker. */
+  protected snap: SnapHit | null = null;
 
-  /** Called when the tool becomes the active tool. */
-  onActivate(): void;
+  onActivate(): void {}
+  onDeactivate(): void { this.cancel(); }
+  onMouseDown(_world: Point, _screen: Point, _event: MouseEvent): void {}
+  onMouseMove(_world: Point, _screen: Point, _event: MouseEvent): void {}
+  onMouseUp(_world: Point, _screen: Point, _event: MouseEvent): void {}
+  onDoubleClick(_world: Point, _screen: Point, _event: MouseEvent): void {}
 
-  /** Called when the tool is replaced by another tool. */
-  onDeactivate(): void;
+  /** Handle a key; return true when the tool used it. */
+  onKeyDown(_event: KeyboardEvent): boolean { return false; }
 
-  /**
-   * Handle a mouse-down event on the canvas.
-   * @param worldPos  Cursor position in world/meter coordinates.
-   * @param screenPos Cursor position in screen/pixel coordinates.
-   * @param event     The original DOM MouseEvent.
-   */
-  onMouseDown(worldPos: Point, screenPos: Point, event: MouseEvent): void;
+  /** Finish what is in progress (Enter, right click). Returns true if there was something to finish. */
+  finish(): boolean { return false; }
 
-  /**
-   * Handle a mouse-move event on the canvas.
-   * @param worldPos  Cursor position in world/meter coordinates.
-   * @param screenPos Cursor position in screen/pixel coordinates.
-   * @param event     The original DOM MouseEvent.
-   */
-  onMouseMove(worldPos: Point, screenPos: Point, event: MouseEvent): void;
+  /** Abandon what is in progress. Returns true if there was something to abandon. */
+  cancel(): boolean {
+    this.snap = null;
+    return false;
+  }
 
-  /**
-   * Handle a mouse-up event on the canvas.
-   * @param worldPos  Cursor position in world/meter coordinates.
-   * @param screenPos Cursor position in screen/pixel coordinates.
-   * @param event     The original DOM MouseEvent.
-   */
-  onMouseUp(worldPos: Point, screenPos: Point, event: MouseEvent): void;
+  /** A menu is about to open for whatever is at this point. */
+  onContextMenu(_world: Point): void {}
 
   /**
-   * Handle a key-down event while this tool is active.
-   * @param event The original DOM KeyboardEvent.
+   * What one finger does here: `aim` moves the preview and places it on
+   * release, `draw` presses right away, `tap` selects or pans.
    */
-  onKeyDown(event: KeyboardEvent): void;
+  touchAction(_world: Point): 'aim' | 'draw' | 'tap' { return 'aim'; }
 
-  /**
-   * Handle a mouse-wheel event while this tool is active.
-   * Return `true` if the tool consumed the event (canvas should not pan/zoom).
-   */
-  onWheel?(event: WheelEvent): boolean;
+  /** The pointer left the canvas. */
+  onLeave(): void { this.snap = null; }
 
-  /**
-   * Return a preview / ghost shape to render while the tool is mid-action.
-   * Returns `null` when there is nothing to preview.
-   */
-  getPreview(): { type: string; data: unknown } | null;
+  getPreview(): ToolPreview | null { return null; }
+  getSnap(): SnapHit | null { return this.snap; }
+  getReadout(): Readout | null { return null; }
+  getCursor(): string { return this.cursor; }
 }

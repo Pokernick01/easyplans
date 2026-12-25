@@ -39,8 +39,8 @@ export const UNIT_LABELS: Record<DisplayUnit, string> = {
 
 /** Human-readable names for the unit dropdown. */
 export const UNIT_NAMES: Record<DisplayUnit, { en: string; es: string }> = {
-  mm: { en: 'Millimeters (mm)', es: 'Milimetros (mm)' },
-  cm: { en: 'Centimeters (cm)', es: 'Centimetros (cm)' },
+  mm: { en: 'Millimeters (mm)', es: 'Milímetros (mm)' },
+  cm: { en: 'Centimeters (cm)', es: 'Centímetros (cm)' },
   m: { en: 'Meters (m)', es: 'Metros (m)' },
   ft: { en: 'Feet (ft)', es: 'Pies (ft)' },
   in: { en: 'Inches (in)', es: 'Pulgadas (in)' },
@@ -98,14 +98,59 @@ export function unitStep(unit: DisplayUnit): number {
  */
 export function formatInUnit(meters: number, unit: DisplayUnit): string {
   if (unit === 'ft-in') {
-    const totalInches = meters * 39.3701;
-    const feet = Math.floor(totalInches / 12);
-    const inches = totalInches - feet * 12;
-    return `${feet}' ${inches.toFixed(1)}"`;
+    // Round first so 11.96 inches becomes the next foot instead of 12.0 inches.
+    const tenths = Math.round(Math.abs(meters) * 393.701);
+    const feet = Math.floor(tenths / 120);
+    return `${meters < 0 && tenths ? '-' : ''}${feet}' ${((tenths - feet * 120) / 10).toFixed(1)}"`;
   }
   const val = metersToUnit(meters, unit);
   const dec = unitDecimals(unit);
   return `${val.toFixed(dec)} ${UNIT_LABELS[unit]}`;
+}
+
+/**
+ * Format a length the way it is written on a drawing: metric without the unit,
+ * which the sheet states once, and with no more decimals than the length needs.
+ */
+export function formatDimension(meters: number, unit: DisplayUnit): string {
+  if (unit === 'ft-in') return formatInUnit(meters, unit).replace('.0"', '"');
+  const value = metersToUnit(meters, unit);
+  if (unit === 'ft') return `${value.toFixed(2)}'`;
+  if (unit === 'in') return `${value.toFixed(1).replace(/\.0$/, '')}"`;
+  const exact = value.toFixed(unitDecimals(unit));
+  return unit === 'm' ? exact.replace(/0$/, '') : exact.replace(/\.0$/, '');
+}
+
+const LENGTH_PART = /^([\d.]+)\s*(mm|cm|m|ft|in|'|"|′|″)?\s*/i;
+const SUFFIX_UNITS: Record<string, DisplayUnit> = {
+  mm: 'mm', cm: 'cm', m: 'm', ft: 'ft', in: 'in', "'": 'ft', '"': 'in', '′': 'ft', '″': 'in',
+};
+
+/**
+ * Read a typed length and return meters, or null if it is not a length.
+ * Accepts a decimal comma and explicit units: `3.5`, `3,5 m`, `350cm`, `12'6"`.
+ * Bare numbers use `unit`.
+ */
+export function parseLength(text: string, unit: DisplayUnit): number | null {
+  let rest = text.trim().replace(/,/g, '.');
+  const sign = rest.startsWith('-') ? -1 : 1;
+  rest = rest.replace(/^[-+]\s*/, '');
+  if (!rest) return null;
+
+  let meters = 0;
+  let previous: DisplayUnit | null = null;
+  while (rest) {
+    const match = LENGTH_PART.exec(rest);
+    const value = match ? Number(match[1]) : NaN;
+    if (!match || !Number.isFinite(value)) return null;
+    // In 12'6 the 6 is inches; elsewhere a bare number is in the project unit.
+    const partUnit: DisplayUnit = match[2] ? SUFFIX_UNITS[match[2].toLowerCase()] : previous === 'ft' ? 'in' : unit;
+    if (previous && !(previous === 'ft' && partUnit === 'in')) return null;
+    meters += value * FROM_UNIT[partUnit];
+    previous = partUnit;
+    rest = rest.slice(match[0].length);
+  }
+  return sign * meters;
 }
 
 /**

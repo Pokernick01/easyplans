@@ -1,61 +1,77 @@
 # EasyPlans
 
-EasyPlans is a free architectural plan creator for students and general users.
+A free floor plan editor that runs in the browser, for students, architects and anyone planning a space. The interface is in English and Spanish.
 
 ## English
 
-### What it includes
-- 2D plan editor
-- 3D view
-- Export to image/PDF
-- Multi-floor projects
+### What it does
 
-### Recent canvas management behavior
-- `New Project` button (and `Ctrl+N`) now asks to save your current project before creating a blank one.
-- If you choose save, the app runs the normal save flow first.
-- `Clear Canvas` button asks for confirmation before removing all elements from all floors.
-- On mobile, sidebars now auto-collapse on load so the drawing canvas is visible immediately.
-- The active workflow is now `Plan + 3D` (section/facade tabs removed from UI).
-- 3D rendering now has improved shading, depth readability, and touch/wheel orbit controls.
-- Plan and 3D now display orientation markers (North + Front), `Front direction` is selectable, and `North angle` is adjustable for lot orientation.
-- Bottom bar now auto-sums room `Total Area` and `Total Perimeter` for the active floor.
-- The top bar includes a more prominent `Apoyame` support button.
+- **Plan**: walls that join by themselves, doors, windows, rooms with their area, stairs, furniture, shapes, text, dimensions, and lines for lots and axes. Type exact lengths while drawing.
+- **Several floors**, with the walls of the floor below as a guide.
+- **3D** view with a cutaway and a first-person walkthrough.
+- **Export** to PDF, PNG, SVG and DXF. Pages print to scale with a title block, scale bar and north arrow.
+- **Units**: meters, centimeters, millimeters, feet and inches.
+- **Files**: projects are saved as `.easyplan` files and kept in the browser between visits.
+
+Press `Ctrl+K` in the app to find any command and `?` to see every key. The full guide is in the help menu, or in `public/manual.html`.
 
 ### Development
+
 ```bash
 npm install
 npm run dev
 ```
 
-### Build and quality checks
+### Checks
+
 ```bash
+npm test
 npm run lint
 npm run build
 ```
 
-### Manual
-- In-app: Top bar -> `More` -> `Help`
-- Direct file: `public/manual.html`
+`npm run build` also checks the types.
 
-## Espanol
+### Where things are
 
-### Que incluye
-- Editor de plano 2D
-- Vista 3D
-- Exportacion a imagen/PDF
-- Proyectos con multiples pisos
+| Folder | What it holds |
+| --- | --- |
+| `src/commands` | Every action, with its key, used by the menus, the command palette and the keyboard |
+| `src/tools` | The drawing tools |
+| `src/engine` | Geometry, snapping, exports and 3D views, without any interface |
+| `src/renderer` | Drawing the plan on canvas and the 3D scene |
+| `src/store` | The project, undo, saving and loading |
+| `src/components` | The interface |
+| `src/library` | Symbols and the sample house |
 
-### Comportamiento reciente de gestion de lienzo
-- El boton `Nuevo proyecto` (y `Ctrl+N`) ahora pregunta si deseas guardar el proyecto actual antes de crear uno en blanco.
-- Si eliges guardar, la app ejecuta primero el flujo normal de guardado.
-- El boton `Limpiar lienzo` pide confirmacion antes de eliminar todos los elementos de todos los pisos.
-- En movil, las barras laterales se cierran automaticamente al abrir para mostrar el lienzo de inmediato.
-- El flujo activo ahora es `Planta + 3D` (las pestanas de corte/fachada se quitaron de la UI).
-- El render 3D ahora tiene mejor sombreado, mejor lectura de profundidad y controles tactiles/rueda para orbitar.
-- Planta y 3D ahora muestran marcadores de orientacion (Norte + Frente), se puede elegir la `Direccion de frente` y ajustar el `Angulo norte` segun la orientacion del lote.
-- La barra inferior ahora suma automaticamente `Area total` y `Perimetro total` de cuartos en el piso activo.
-- La barra superior incluye un boton `Apoyame` mas visible.
+All measurements are stored in meters.
 
-### Manual
-- Dentro de la app: barra superior -> `Mas` -> `Ayuda`
-- Archivo directo: `public/manual.html`
+## Español
+
+### Qué hace
+
+- **Planta**: muros que se unen solos, puertas, ventanas, cuartos con su área, escaleras, muebles, formas, texto, cotas y líneas para lotes y ejes. Escribe medidas exactas mientras dibujas.
+- **Varios pisos**, con los muros del piso de abajo como guía.
+- Vista **3D** con corte y recorrido en primera persona.
+- **Exporta** a PDF, PNG, SVG y DXF. Las hojas se imprimen a escala, con cuadro de título, escala gráfica y flecha del norte.
+- **Unidades**: metros, centímetros, milímetros, pies y pulgadas.
+- **Archivos**: los proyectos se guardan como `.easyplan` y se conservan en el navegador entre visitas.
+
+Pulsa `Ctrl+K` en la app para encontrar cualquier comando y `?` para ver todas las teclas. La guía completa está en el menú de ayuda o en `public/manual.html`.
+
+### Desarrollo
+
+```bash
+npm install
+npm run dev
+```
+
+### Revisiones
+
+```bash
+npm test
+npm run lint
+npm run build
+```
+
+`npm run build` también revisa los tipos.

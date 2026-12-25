@@ -1,100 +1,105 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { TopBar } from './TopBar.tsx';
-import { LeftSidebar } from './LeftSidebar.tsx';
-import { CanvasArea } from './CanvasArea.tsx';
-import { RightSidebar } from './RightSidebar.tsx';
-import { BottomBar } from './BottomBar.tsx';
-import SupportDialog from '@/components/dialogs/SupportDialog.tsx';
-import SuggestionDialog from '@/components/dialogs/SuggestionDialog.tsx';
-import { useUIStore } from '@/store/ui-store.ts';
-import { useProjectStore } from '@/store/project-store.ts';
-
+import { openFile } from '@/commands/file';
+import { zoomToFit } from '@/commands/plan';
+import SuggestionDialog from '@/components/dialogs/SuggestionDialog';
+import SupportDialog from '@/components/dialogs/SupportDialog';
+import { Tooltips } from '@/components/shared/Tooltips';
+import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
+import { restoreAutosave, startAutosave } from '@/store/autosave';
+import { startStoreSync } from '@/store/sync';
+import { useUIStore } from '@/store/ui-store';
 import { useTranslation } from '@/utils/i18n';
+import { BottomBar } from './BottomBar';
+import { CanvasArea } from './CanvasArea';
+import { LeftSidebar } from './LeftSidebar';
+import { OptionsBar } from './OptionsBar';
+import { CommandPalette, ConfirmDialog, ContextMenu, ShortcutsSheet, Toasts } from './Overlays';
+import { RightSidebar } from './RightSidebar';
+import { TopBar } from './TopBar';
 
 const Plan3DViewer = lazy(() => import('@/components/viewer/Plan3DViewer'));
 const ExportDialog = lazy(async () => ({ default: (await import('@/components/dialogs/ExportDialog')).ExportDialog }));
+
+// Load the saved plan before the first paint, so an empty drawing never flashes.
+restoreAutosave();
 
 export function AppShell() {
   const exportDialogOpen = useUIStore((s) => s.exportDialogOpen);
   const supportDialogOpen = useUIStore((s) => s.supportDialogOpen);
   const suggestionDialogOpen = useUIStore((s) => s.suggestionDialogOpen);
-  const t = useTranslation();
+  const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen);
+  const shortcutsOpen = useUIStore((s) => s.shortcutsOpen);
   const language = useUIStore((s) => s.language);
   const modelView = useUIStore((s) => s.viewMode === 'isometric');
-  const setIsMobile = useUIStore((s) => s.setIsMobile);
+  const t = useTranslation();
 
+  useKeyboardShortcuts();
   useEffect(() => { document.documentElement.lang = language; }, [language]);
 
-  // Auto-load saved project from localStorage on mount
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem('easyplans-project');
-      if (saved) {
-        const data = JSON.parse(saved);
-        useProjectStore.getState().loadProject(data);
-      }
-    } catch (e) {
-      console.warn('Failed to load saved project from localStorage:', e);
-    }
-  }, []);
-
-  // Auto-save project to localStorage with 2s debounce
-  useEffect(() => {
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
-
-    const unsubscribe = useProjectStore.subscribe(() => {
-      if (timeoutId) clearTimeout(timeoutId);
-      timeoutId = setTimeout(() => {
-        try {
-          const json = useProjectStore.getState().getProjectJSON();
-          localStorage.setItem('easyplans-project', json);
-        } catch (e) {
-          console.warn('Failed to auto-save project to localStorage:', e);
-        }
-      }, 2000);
-    });
-
+    const stopSync = startStoreSync();
+    const stopAutosave = startAutosave();
+    zoomToFit();
     return () => {
-      unsubscribe();
-      if (timeoutId) clearTimeout(timeoutId);
+      stopSync();
+      stopAutosave();
     };
   }, []);
 
-  // Listen for viewport size changes
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 767px)');
-    const applyLayoutForViewport = (mobile: boolean) => {
-      setIsMobile(mobile);
-      if (!mobile) return;
-      // Ensure canvas is visible on first mobile load.
-      useUIStore.setState({
-        rightSidebarOpen: false,
-        leftSidebarOpen: false,
-      });
+    const phone = window.matchMedia('(max-width: 767px)');
+    const apply = () => {
+      useUIStore.getState().setIsMobile(phone.matches);
+      // On a phone the panels would cover the plan.
+      if (phone.matches) useUIStore.setState({ rightSidebarOpen: false, leftSidebarOpen: false });
     };
+    apply();
+    phone.addEventListener('change', apply);
+    return () => phone.removeEventListener('change', apply);
+  }, []);
 
-    applyLayoutForViewport(mq.matches);
-    const handler = (e: MediaQueryListEvent) => applyLayoutForViewport(e.matches);
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
-  }, [setIsMobile]);
+  useEffect(() => {
+    const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false;
+    const onDragOver = (event: DragEvent) => { if (hasFiles(event)) event.preventDefault(); };
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      const file = event.dataTransfer!.files[0];
+      if (file) void openFile(file);
+    };
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, []);
 
   return (
-    <div className="w-full h-full flex flex-col" style={{ background: '#f4f1ec' }}>
+    <div className="ep-app">
       <TopBar />
-      <div className="flex flex-1 overflow-hidden relative" style={{ minWidth: 0 }}>
+      {!modelView && <OptionsBar />}
+      <main className="ep-workspace">
         {!modelView && <LeftSidebar />}
-        {modelView ? (
-          <Suspense fallback={<div className="ep-three-view items-center justify-center text-sm" role="status">{t('viewer.loading')}</div>}>
-            <Plan3DViewer />
-          </Suspense>
-        ) : <CanvasArea />}
+        <div className="ep-stage">
+          {modelView ? (
+            <Suspense fallback={<div className="ep-three-view items-center justify-center text-sm" role="status">{t('viewer.loading')}</div>}>
+              <Plan3DViewer />
+            </Suspense>
+          ) : <CanvasArea />}
+          <Toasts />
+        </div>
         <RightSidebar />
-      </div>
+      </main>
       <BottomBar />
+      <ContextMenu />
+      <Tooltips />
+      {commandPaletteOpen && <CommandPalette />}
+      {shortcutsOpen && <ShortcutsSheet />}
       {exportDialogOpen && <Suspense fallback={null}><ExportDialog /></Suspense>}
       {supportDialogOpen && <SupportDialog />}
       {suggestionDialogOpen && <SuggestionDialog />}
+      <ConfirmDialog />
     </div>
   );
 }

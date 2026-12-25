@@ -1,5 +1,7 @@
 import type { Point } from '@/types/geometry';
-import type { BaseTool } from './base-tool';
+import type { ToolType } from '@/types/tools';
+import type { SnapHit } from '@/engine/snapping/object-snap';
+import type { BaseTool, Readout, ToolPreview } from './base-tool';
 
 import { SelectTool } from './select-tool';
 import { WallTool } from './wall-tool';
@@ -13,120 +15,73 @@ import { EraserTool } from './eraser-tool';
 import { ArchLineTool } from './archline-tool';
 import { StairTool } from './stair-tool';
 import { ShapeTool } from './shape-tool';
+import { MeasureTool } from './measure-tool';
 
-// ---------------------------------------------------------------------------
-// ToolManager
-// ---------------------------------------------------------------------------
-
-/**
- * Central registry and dispatcher for all editing tools.
- *
- * The canvas interaction layer delegates every mouse / keyboard event to
- * the currently active tool via the manager's forwarding methods.
- *
- * Usage:
- * ```ts
- * import { toolManager } from '@/tools/tool-manager';
- *
- * toolManager.setActiveTool('wall');
- * toolManager.onMouseDown(worldPos, screenPos, event);
- * ```
- */
+/** Holds every tool and forwards canvas events to the active one. */
 export class ToolManager {
-  private tools: Map<string, BaseTool> = new Map();
-  private activeTool: BaseTool | null = null;
+  private tools = new Map<ToolType, BaseTool>([
+    new SelectTool(), new WallTool(), new DoorTool(), new WindowTool(), new RoomTool(), new DimensionTool(),
+    new TextTool(), new StampTool(), new EraserTool(), new ArchLineTool(), new StairTool(), new ShapeTool(),
+    new MeasureTool(),
+  ].map((tool) => [tool.name, tool]));
+  private activeTool: BaseTool = this.tools.get('select')!;
 
-  constructor() {
-    // Instantiate and register all tools
-    const toolInstances: BaseTool[] = [
-      new SelectTool(),
-      new WallTool(),
-      new DoorTool(),
-      new WindowTool(),
-      new RoomTool(),
-      new DimensionTool(),
-      new TextTool(),
-      new StampTool(),
-      new EraserTool(),
-      new ArchLineTool(),
-      new StairTool(),
-      new ShapeTool(),
-    ];
-
-    for (const tool of toolInstances) {
-      this.tools.set(tool.name, tool);
-    }
-  }
-
-  // -----------------------------------------------------------------------
-  // Tool switching
-  // -----------------------------------------------------------------------
-
-  /**
-   * Switch to a different tool by name.
-   *
-   * Deactivates the current tool (if any) and activates the new one.
-   * If `toolName` is not recognized, the active tool is set to `null`.
-   */
-  setActiveTool(toolName: string): void {
-    if (this.activeTool) {
-      this.activeTool.onDeactivate();
-    }
-
-    const next = this.tools.get(toolName) ?? null;
+  setActiveTool(name: ToolType): void {
+    const next = this.tools.get(name);
+    if (!next || next === this.activeTool) return;
+    this.activeTool.onDeactivate();
     this.activeTool = next;
-
-    if (next) {
-      next.onActivate();
-    }
+    next.onActivate();
   }
 
-  /** Return the currently active tool instance, or `null`. */
-  getActiveTool(): BaseTool | null {
+  getActiveTool(): BaseTool {
     return this.activeTool;
   }
 
-  /** Return the CSS cursor for the active tool (defaults to 'default'). */
-  getCursor(): string {
-    return this.activeTool?.cursor ?? 'default';
+  onMouseDown(world: Point, screen: Point, event: MouseEvent): void {
+    this.activeTool.onMouseDown(world, screen, event);
   }
 
-  // -----------------------------------------------------------------------
-  // Event forwarding
-  // -----------------------------------------------------------------------
-
-  onMouseDown(worldPos: Point, screenPos: Point, event: MouseEvent): void {
-    this.activeTool?.onMouseDown(worldPos, screenPos, event);
+  onMouseMove(world: Point, screen: Point, event: MouseEvent): void {
+    this.activeTool.onMouseMove(world, screen, event);
   }
 
-  onMouseMove(worldPos: Point, screenPos: Point, event: MouseEvent): void {
-    this.activeTool?.onMouseMove(worldPos, screenPos, event);
+  onMouseUp(world: Point, screen: Point, event: MouseEvent): void {
+    this.activeTool.onMouseUp(world, screen, event);
   }
 
-  onMouseUp(worldPos: Point, screenPos: Point, event: MouseEvent): void {
-    this.activeTool?.onMouseUp(worldPos, screenPos, event);
+  onDoubleClick(world: Point, screen: Point, event: MouseEvent): void {
+    this.activeTool.onDoubleClick(world, screen, event);
   }
 
-  onKeyDown(event: KeyboardEvent): void {
-    this.activeTool?.onKeyDown(event);
+  onKeyDown(event: KeyboardEvent): boolean {
+    return this.activeTool.onKeyDown(event);
   }
 
-  onWheel(event: WheelEvent): boolean {
-    return this.activeTool?.onWheel?.(event) ?? false;
+  onContextMenu(world: Point): void {
+    this.activeTool.onContextMenu(world);
   }
 
-  // -----------------------------------------------------------------------
-  // Preview
-  // -----------------------------------------------------------------------
-
-  /** Return the active tool's preview data, or `null`. */
-  getPreview(): { type: string; data: unknown } | null {
-    return this.activeTool?.getPreview() ?? null;
+  touchAction(world: Point): 'aim' | 'draw' | 'tap' {
+    return this.activeTool.touchAction(world);
   }
+
+  onLeave(): void {
+    this.activeTool.onLeave();
+  }
+
+  finish(): boolean {
+    return this.activeTool.finish();
+  }
+
+  cancel(): boolean {
+    return this.activeTool.cancel();
+  }
+
+  getCursor(): string { return this.activeTool.getCursor(); }
+  getPreview(): ToolPreview | null { return this.activeTool.getPreview(); }
+  getSnap(): SnapHit | null { return this.activeTool.getSnap(); }
+  getReadout(): Readout | null { return this.activeTool.getReadout(); }
 }
-
-// ---------------------------------------------------------------------------
-// Singleton instance
-// ---------------------------------------------------------------------------
 
 export const toolManager = new ToolManager();

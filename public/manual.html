@@ -145,6 +145,7 @@
       font-weight: 700;
       color: var(--green);
       margin: 48px 0 16px;
+      scroll-margin-top: 64px;
       padding-bottom: 8px;
       border-bottom: 2px solid var(--border);
     }
@@ -340,30 +341,30 @@
       <p>Key features include:</p>
       <ul>
         <li>Draw walls, doors, windows, rooms, stairs, and furniture</li>
-        <li>Two active view modes: Plan and 3D Isometric</li>
-        <li>Export to PNG, transparent PNG, or PDF</li>
+        <li>Plan view, 3D view and a first-person walkthrough</li>
+        <li>Export to PDF, PNG, SVG or DXF, to scale</li>
         <li>Multi-floor support with independent element sets</li>
         <li>Bilingual interface (English / Spanish)</li>
         <li>Neufert-style architectural drawings</li>
         <li>Auto-save to browser storage</li>
         <li>Custom <code>.easyplan</code> project files</li>
       </ul>
-      <p>All measurements are in <strong>meters</strong>. The coordinate system uses X (horizontal) and Y (vertical) with the origin at the center of the canvas.</p>
+      <p>New projects use meters. You can switch to centimeters, millimeters, feet or inches in the project settings at any time; the drawing keeps its real size.</p>
     </div>
     <div lang="es">
       <p>EasyPlans es una aplicaci&oacute;n gratuita y de c&oacute;digo abierto para dibujar planos arquitect&oacute;nicos, creada para estudiantes y profesionales. Funciona completamente en tu navegador web sin necesidad de instalaci&oacute;n.</p>
       <p>Caracter&iacute;sticas principales:</p>
       <ul>
         <li>Dibuja muros, puertas, ventanas, cuartos, escaleras y muebles</li>
-        <li>Dos modos de vista activos: Planta e Isom&eacute;trico 3D</li>
-        <li>Exportar a PNG, PNG transparente o PDF</li>
+        <li>Vista de planta, vista 3D y recorrido en primera persona</li>
+        <li>Exportar a PDF, PNG, SVG o DXF, a escala</li>
         <li>Soporte multi-piso con elementos independientes</li>
         <li>Interfaz biling&uuml;e (Ingl&eacute;s / Espa&ntilde;ol)</li>
         <li>Dibujos arquitect&oacute;nicos estilo Neufert</li>
         <li>Autoguardado en almacenamiento del navegador</li>
         <li>Archivos de proyecto personalizados <code>.easyplan</code></li>
       </ul>
-      <p>Todas las medidas son en <strong>metros</strong>. El sistema de coordenadas usa X (horizontal) e Y (vertical) con el origen en el centro del lienzo.</p>
+      <p>Los proyectos nuevos usan metros. Puedes cambiar a cent&iacute;metros, mil&iacute;metros, pies o pulgadas en los ajustes del proyecto cuando quieras; el dibujo conserva su tama&ntilde;o real.</p>
     </div>
 
     <!-- 2. Interface -->
@@ -373,51 +374,49 @@
     </h2>
 
     <div lang="en">
-      <h3>Top Bar</h3>
-      <p>Contains the logo, language toggle (EN/ES), view mode tabs (Plan and 3D), scale selector, north-angle controls for lot orientation, front-direction selector (North/East/South/West), grid/snap/dimension toggles, undo/redo, new project, clear canvas, export, save/load buttons, help button, and a prominent <strong>Apoyame / Support me</strong> button.</p>
-
-      <h3>Left Sidebar</h3>
-      <p>Tool palette with all drawing tools. Click a tool or use its keyboard shortcut to activate it. The active tool is highlighted in green.</p>
-
-      <h3>Canvas Area</h3>
-      <p>The main drawing area. Pan by scrolling (mouse wheel or trackpad), right-click dragging, middle-click dragging, or holding Space + left-click drag. Ctrl+scroll to zoom. Shift+scroll for horizontal pan. Arrow keys pan when nothing is selected. Scrollbars appear when zoomed in. All drawing happens here.</p>
-
-      <h3>Right Sidebar</h3>
-      <p>Two tabs:</p>
+      <h3>Top bar</h3>
+      <p>The menus (<strong>File, Edit, Arrange, Plan, View</strong>), the project name, the <strong>Plan / 3D</strong> switch, undo and redo, project settings, <strong>Export</strong> and help. Click the project name to change it.</p>
+      <h3>Options bar</h3>
+      <p>Sits under the top bar and changes with the tool: wall thickness and height, the style of a door, window or stair, or the actions for what is selected. It also says what the next click does.</p>
+      <h3>Tools</h3>
+      <p>The drawing tools are on the left. Point at one to see its name and key.</p>
+      <h3>Canvas</h3>
+      <p>Where you draw, with rulers along two sides. Right-click for a menu with the actions for what is under the pointer.</p>
+      <h3>Panel</h3>
       <ul>
-        <li><strong>Properties</strong> &mdash; Edit selected element properties (dimensions, colors, patterns)</li>
-        <li><strong>Library</strong> &mdash; Browse and select furniture/stamps for placement</li>
+        <li><strong>Properties</strong>: edit what is selected. With nothing selected it shows the floor: areas, rooms, and the door and window schedule.</li>
+        <li><strong>Library</strong>: symbols and 3D models to furnish the plan. Search in either language.</li>
+        <li><strong>Layers</strong>: everything on the floor. Select, hide or lock each element.</li>
       </ul>
-
-      <h3>Bottom Bar</h3>
-      <p>Shows cursor coordinates (X, Y in meters), floor tabs for multi-floor projects, active tool name and hint, automatic total room area/perimeter for the active floor, zoom controls, and zoom-to-fit button.</p>
-
-      <h3>Language Toggle</h3>
-      <p>Click <span class="kbd">EN</span> or <span class="kbd">ES</span> in the top-left to switch between English and Spanish. All labels, tooltips, and property names update instantly.</p>
+      <h3>Bottom bar</h3>
+      <p>The floors, the pointer position, the switches for grid, snap, ortho, dimensions and rulers, and the zoom.</p>
+      <h3>Project settings</h3>
+      <p>Units (meters, centimeters, millimeters, feet or inches), grid spacing, how room areas are measured, floor height, print scale, paper, north angle and the direction the front faces.</p>
+      <h3>Find any command</h3>
+      <p>Press <span class="kbd">Ctrl</span>+<span class="kbd">K</span> and type what you want to do. Press <span class="kbd">?</span> for the list of keys. The language is in the help menu.</p>
     </div>
 
     <div lang="es">
-      <h3>Barra Superior</h3>
-      <p>Contiene el logo, selector de idioma (EN/ES), pesta&ntilde;as de modo de vista (Planta y 3D), selector de escala, controles de &aacute;ngulo norte para orientaci&oacute;n del lote, selector de direcci&oacute;n de frente (Norte/Este/Sur/Oeste), botones de cuadr&iacute;cula/ajuste/cotas, deshacer/rehacer, nuevo proyecto, limpiar lienzo, exportar, guardar/cargar, bot&oacute;n de ayuda y un bot&oacute;n <strong>Ap&oacute;yame / Support me</strong> m&aacute;s visible.</p>
-
-      <h3>Barra Lateral Izquierda</h3>
-      <p>Paleta de herramientas con todas las herramientas de dibujo. Haz clic en una herramienta o usa su atajo de teclado para activarla. La herramienta activa se resalta en verde.</p>
-
-      <h3>&Aacute;rea del Lienzo</h3>
-      <p>El &aacute;rea principal de dibujo. Desplaza con la rueda del rat&oacute;n (scroll), arrastrando con clic derecho, clic medio, o manteniendo Espacio + clic izquierdo. Ctrl+scroll para hacer zoom. Shift+scroll para desplazar horizontalmente. Las flechas desplazan cuando no hay nada seleccionado. Las barras de desplazamiento aparecen al hacer zoom. Todo el dibujo ocurre aqu&iacute;.</p>
-
-      <h3>Barra Lateral Derecha</h3>
-      <p>Dos pesta&ntilde;as:</p>
+      <h3>Barra superior</h3>
+      <p>Los menús (<strong>Archivo, Editar, Organizar, Plano, Ver</strong>), el nombre del proyecto, el cambio entre <strong>Planta y 3D</strong>, deshacer y rehacer, los ajustes del proyecto, <strong>Exportar</strong> y la ayuda. Haz clic en el nombre del proyecto para cambiarlo.</p>
+      <h3>Barra de opciones</h3>
+      <p>Está debajo de la barra superior y cambia con la herramienta: grosor y altura del muro, estilo de puerta, ventana o escalera, o las acciones para lo seleccionado. También dice qué hace el siguiente clic.</p>
+      <h3>Herramientas</h3>
+      <p>Las herramientas de dibujo están a la izquierda. Señala una para ver su nombre y su tecla.</p>
+      <h3>Lienzo</h3>
+      <p>Donde dibujas, con reglas en dos lados. Haz clic derecho para ver un menú con las acciones para lo que está bajo el puntero.</p>
+      <h3>Panel</h3>
       <ul>
-        <li><strong>Propiedades</strong> &mdash; Edita las propiedades del elemento seleccionado (dimensiones, colores, patrones)</li>
-        <li><strong>Biblioteca</strong> &mdash; Explora y selecciona muebles/sellos para colocaci&oacute;n</li>
+        <li><strong>Propiedades</strong>: edita lo seleccionado. Sin selección muestra el piso: áreas, cuartos y la tabla de puertas y ventanas.</li>
+        <li><strong>Biblioteca</strong>: símbolos y modelos 3D para amueblar el plano. Busca en cualquiera de los dos idiomas.</li>
+        <li><strong>Capas</strong>: todo lo que hay en el piso. Selecciona, oculta o bloquea cada elemento.</li>
       </ul>
-
-      <h3>Barra Inferior</h3>
-      <p>Muestra las coordenadas del cursor (X, Y en metros), pesta&ntilde;as de pisos para proyectos multi-piso, nombre de herramienta activa y pista, suma autom&aacute;tica de &aacute;rea/per&iacute;metro total de cuartos del piso activo, controles de zoom y bot&oacute;n de ajustar a vista.</p>
-
-      <h3>Selector de Idioma</h3>
-      <p>Haz clic en <span class="kbd">EN</span> o <span class="kbd">ES</span> en la esquina superior izquierda para cambiar entre ingl&eacute;s y espa&ntilde;ol. Todas las etiquetas, tooltips y nombres de propiedades se actualizan instant&aacute;neamente.</p>
+      <h3>Barra inferior</h3>
+      <p>Los pisos, la posición del puntero, los botones de cuadrícula, ajuste, orto, cotas y reglas, y el zoom.</p>
+      <h3>Ajustes del proyecto</h3>
+      <p>Unidades (metros, centímetros, milímetros, pies o pulgadas), espaciado de cuadrícula, cómo se miden las áreas, altura del piso, escala de impresión, papel, ángulo norte y hacia dónde da el frente.</p>
+      <h3>Encontrar cualquier comando</h3>
+      <p>Pulsa <span class="kbd">Ctrl</span>+<span class="kbd">K</span> y escribe lo que quieres hacer. Pulsa <span class="kbd">?</span> para ver la lista de teclas. El idioma está en el menú de ayuda.</p>
     </div>
 
     <!-- 3. Tools -->
@@ -425,34 +424,46 @@
       <span lang="en">3. Drawing Tools</span>
       <span lang="es">3. Herramientas de Dibujo</span>
     </h2>
-    <table lang="en">
-      <tr><th>Tool</th><th>Shortcut</th><th>Description</th></tr>
-      <tr><td>Select</td><td><span class="kbd">V</span> / <span class="kbd">1</span></td><td>Click to select elements, drag to move. Shift+click for multi-select.</td></tr>
-      <tr><td>Wall</td><td><span class="kbd">W</span> / <span class="kbd">2</span></td><td>Click to start wall, click again to finish. Shift+click to chain-draw.</td></tr>
-      <tr><td>Door</td><td><span class="kbd">D</span> / <span class="kbd">3</span></td><td>Click on a wall to place a door. Press F to flip swing, G to flip side.</td></tr>
-      <tr><td>Window</td><td><span class="kbd">N</span> / <span class="kbd">4</span></td><td>Click on a wall to place a window.</td></tr>
-      <tr><td>Room</td><td><span class="kbd">R</span> / <span class="kbd">5</span></td><td>Click inside an enclosed wall area to create a room label.</td></tr>
-      <tr><td>Dimension</td><td><span class="kbd">M</span> / <span class="kbd">6</span></td><td>Click start point, then end point to create a measurement line.</td></tr>
-      <tr><td>Text</td><td><span class="kbd">T</span> / <span class="kbd">7</span></td><td>Click to place a text label. Edit in properties panel.</td></tr>
-      <tr><td>Furniture</td><td><span class="kbd">F</span> / <span class="kbd">8</span></td><td>Select from Library, then click to place. Press R to rotate.</td></tr>
-      <tr><td>Eraser</td><td><span class="kbd">E</span> / <span class="kbd">9</span></td><td>Click any element to delete it instantly.</td></tr>
-      <tr><td>Lines</td><td>&mdash;</td><td>Draw architectural lines (boundaries, axes, setbacks).</td></tr>
-      <tr><td>Stairs</td><td>&mdash;</td><td>Place configurable stair elements. Press R to rotate.</td></tr>
-    </table>
-    <table lang="es">
-      <tr><th>Herramienta</th><th>Atajo</th><th>Descripci&oacute;n</th></tr>
-      <tr><td>Seleccionar</td><td><span class="kbd">V</span> / <span class="kbd">1</span></td><td>Clic para seleccionar elementos, arrastrar para mover. Shift+clic para multi-selecci&oacute;n.</td></tr>
-      <tr><td>Muro</td><td><span class="kbd">W</span> / <span class="kbd">2</span></td><td>Clic para iniciar muro, clic de nuevo para terminar. Shift+clic para encadenar.</td></tr>
-      <tr><td>Puerta</td><td><span class="kbd">D</span> / <span class="kbd">3</span></td><td>Clic en un muro para colocar puerta. F para voltear apertura, G para voltear lado.</td></tr>
-      <tr><td>Ventana</td><td><span class="kbd">N</span> / <span class="kbd">4</span></td><td>Clic en un muro para colocar ventana.</td></tr>
-      <tr><td>Cuarto</td><td><span class="kbd">R</span> / <span class="kbd">5</span></td><td>Clic dentro de un &aacute;rea cerrada de muros para crear etiqueta de cuarto.</td></tr>
-      <tr><td>Cota</td><td><span class="kbd">M</span> / <span class="kbd">6</span></td><td>Clic en punto inicio, luego punto final para crear l&iacute;nea de medici&oacute;n.</td></tr>
-      <tr><td>Texto</td><td><span class="kbd">T</span> / <span class="kbd">7</span></td><td>Clic para colocar etiqueta de texto. Editar en panel de propiedades.</td></tr>
-      <tr><td>Muebles</td><td><span class="kbd">F</span> / <span class="kbd">8</span></td><td>Selecciona de la Biblioteca, luego clic para colocar. R para rotar.</td></tr>
-      <tr><td>Borrar</td><td><span class="kbd">E</span> / <span class="kbd">9</span></td><td>Clic en cualquier elemento para eliminarlo instant&aacute;neamente.</td></tr>
-      <tr><td>L&iacute;neas</td><td>&mdash;</td><td>Dibujar l&iacute;neas arquitect&oacute;nicas (colindancias, ejes, setbacks).</td></tr>
-      <tr><td>Escaleras</td><td>&mdash;</td><td>Colocar elementos de escalera configurables. R para rotar.</td></tr>
-    </table>
+
+    <div lang="en">
+      <table>
+        <tr><th>Tool</th><th>Key</th><th>How it works</th></tr>
+        <tr><td>Select</td><td><span class="kbd">V</span> / <span class="kbd">1</span></td><td>Click to select and drag to move. Drag an empty area to select several. <span class="kbd">Shift</span> adds. Click again to reach what is underneath.</td></tr>
+        <tr><td>Wall</td><td><span class="kbd">W</span> / <span class="kbd">2</span></td><td>Click each corner. Type a length and press <span class="kbd">Enter</span> for an exact wall.</td></tr>
+        <tr><td>Door</td><td><span class="kbd">D</span> / <span class="kbd">3</span></td><td>Click a wall. <span class="kbd">F</span> changes the side it opens to and <span class="kbd">G</span> the hinge.</td></tr>
+        <tr><td>Window</td><td><span class="kbd">N</span> / <span class="kbd">4</span></td><td>Click a wall.</td></tr>
+        <tr><td>Room</td><td><span class="kbd">R</span> / <span class="kbd">5</span></td><td>Click inside an enclosed area and type its name.</td></tr>
+        <tr><td>Stairs</td><td><span class="kbd">H</span></td><td>Click to place. <span class="kbd">R</span> rotates; <span class="kbd">F</span> and <span class="kbd">G</span> flip it.</td></tr>
+        <tr><td>Furniture</td><td><span class="kbd">F</span> / <span class="kbd">8</span></td><td>Choose a symbol from the library and click to place it. <span class="kbd">R</span> rotates, <span class="kbd">F</span> mirrors.</td></tr>
+        <tr><td>Shapes</td><td><span class="kbd">O</span></td><td>Drag to draw. <span class="kbd">Shift</span> keeps the proportions equal.</td></tr>
+        <tr><td>Dimension</td><td><span class="kbd">M</span> / <span class="kbd">6</span></td><td>Click two points, then click where the dimension goes.</td></tr>
+        <tr><td>Measure</td><td><span class="kbd">K</span></td><td>Click points to read distances. Click the first one again for the area. Nothing is drawn.</td></tr>
+        <tr><td>Text</td><td><span class="kbd">T</span> / <span class="kbd">7</span></td><td>Click where the text goes and type.</td></tr>
+        <tr><td>Lines</td><td><span class="kbd">L</span></td><td>Boundaries, lot limits, axes and setbacks.</td></tr>
+        <tr><td>Eraser</td><td><span class="kbd">E</span> / <span class="kbd">9</span></td><td>Click or drag over what you want to erase.</td></tr>
+      </table>
+      <p><span class="kbd">Esc</span> finishes what you are drawing. Press it again to go back to Select.</p>
+    </div>
+
+    <div lang="es">
+      <table>
+        <tr><th>Herramienta</th><th>Tecla</th><th>Cómo funciona</th></tr>
+        <tr><td>Seleccionar</td><td><span class="kbd">V</span> / <span class="kbd">1</span></td><td>Clic para seleccionar y arrastra para mover. Arrastra en un área vacía para elegir varios. <span class="kbd">Shift</span> agrega. Otro clic llega a lo que está debajo.</td></tr>
+        <tr><td>Muro</td><td><span class="kbd">W</span> / <span class="kbd">2</span></td><td>Clic en cada esquina. Escribe un largo y pulsa <span class="kbd">Enter</span> para un muro exacto.</td></tr>
+        <tr><td>Puerta</td><td><span class="kbd">D</span> / <span class="kbd">3</span></td><td>Clic en un muro. <span class="kbd">F</span> cambia el lado hacia el que abre y <span class="kbd">G</span> la bisagra.</td></tr>
+        <tr><td>Ventana</td><td><span class="kbd">N</span> / <span class="kbd">4</span></td><td>Clic en un muro.</td></tr>
+        <tr><td>Cuarto</td><td><span class="kbd">R</span> / <span class="kbd">5</span></td><td>Clic dentro de un área cerrada y escribe su nombre.</td></tr>
+        <tr><td>Escalera</td><td><span class="kbd">H</span></td><td>Clic para colocarla. <span class="kbd">R</span> gira; <span class="kbd">F</span> y <span class="kbd">G</span> la reflejan.</td></tr>
+        <tr><td>Muebles</td><td><span class="kbd">F</span> / <span class="kbd">8</span></td><td>Elige un símbolo de la biblioteca y haz clic para colocarlo. <span class="kbd">R</span> gira y <span class="kbd">F</span> refleja.</td></tr>
+        <tr><td>Formas</td><td><span class="kbd">O</span></td><td>Arrastra para dibujar. <span class="kbd">Shift</span> mantiene las proporciones iguales.</td></tr>
+        <tr><td>Cota</td><td><span class="kbd">M</span> / <span class="kbd">6</span></td><td>Clic en dos puntos y otro clic donde va la cota.</td></tr>
+        <tr><td>Medir</td><td><span class="kbd">K</span></td><td>Clic en puntos para leer distancias. Vuelve al primero para ver el área. No se dibuja nada.</td></tr>
+        <tr><td>Texto</td><td><span class="kbd">T</span> / <span class="kbd">7</span></td><td>Clic donde va el texto y escribe.</td></tr>
+        <tr><td>Líneas</td><td><span class="kbd">L</span></td><td>Colindancias, límites de lote, ejes y restricciones.</td></tr>
+        <tr><td>Borrador</td><td><span class="kbd">E</span> / <span class="kbd">9</span></td><td>Clic o arrastra sobre lo que quieras borrar.</td></tr>
+      </table>
+      <p><span class="kbd">Esc</span> termina lo que estás dibujando. Púlsalo de nuevo para volver a Seleccionar.</p>
+    </div>
 
     <!-- 4. Shortcuts -->
     <h2 id="shortcuts">
@@ -460,121 +471,117 @@
       <span lang="es">4. Atajos de Teclado</span>
     </h2>
 
-    <h3 lang="en">Drawing Tools</h3>
-    <h3 lang="es">Herramientas de Dibujo</h3>
-    <table lang="en">
-      <tr><th>Key</th><th>Action</th></tr>
-      <tr><td><span class="kbd">V</span> / <span class="kbd">1</span></td><td>Select tool</td></tr>
-      <tr><td><span class="kbd">W</span> / <span class="kbd">2</span></td><td>Wall tool</td></tr>
-      <tr><td><span class="kbd">D</span> / <span class="kbd">3</span></td><td>Door tool</td></tr>
-      <tr><td><span class="kbd">N</span> / <span class="kbd">4</span></td><td>Window tool</td></tr>
-      <tr><td><span class="kbd">R</span> / <span class="kbd">5</span></td><td>Room tool</td></tr>
-      <tr><td><span class="kbd">M</span> / <span class="kbd">6</span></td><td>Dimension tool</td></tr>
-      <tr><td><span class="kbd">T</span> / <span class="kbd">7</span></td><td>Text tool</td></tr>
-      <tr><td><span class="kbd">F</span> / <span class="kbd">8</span></td><td>Furniture tool</td></tr>
-      <tr><td><span class="kbd">E</span> / <span class="kbd">9</span></td><td>Eraser tool</td></tr>
-    </table>
-    <table lang="es">
-      <tr><th>Tecla</th><th>Acci&oacute;n</th></tr>
-      <tr><td><span class="kbd">V</span> / <span class="kbd">1</span></td><td>Herramienta Seleccionar</td></tr>
-      <tr><td><span class="kbd">W</span> / <span class="kbd">2</span></td><td>Herramienta Muro</td></tr>
-      <tr><td><span class="kbd">D</span> / <span class="kbd">3</span></td><td>Herramienta Puerta</td></tr>
-      <tr><td><span class="kbd">N</span> / <span class="kbd">4</span></td><td>Herramienta Ventana</td></tr>
-      <tr><td><span class="kbd">R</span> / <span class="kbd">5</span></td><td>Herramienta Cuarto</td></tr>
-      <tr><td><span class="kbd">M</span> / <span class="kbd">6</span></td><td>Herramienta Cota</td></tr>
-      <tr><td><span class="kbd">T</span> / <span class="kbd">7</span></td><td>Herramienta Texto</td></tr>
-      <tr><td><span class="kbd">F</span> / <span class="kbd">8</span></td><td>Herramienta Muebles</td></tr>
-      <tr><td><span class="kbd">E</span> / <span class="kbd">9</span></td><td>Herramienta Borrar</td></tr>
-    </table>
+    <div lang="en">
+      <p>The keys for each tool are in the table above.</p>
+      <h3>Edit</h3>
+      <table>
+        <tr><th>Key</th><th>Action</th></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Z</span></td><td>Undo</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Y</span> or <span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">Z</span></td><td>Redo</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">X</span> / <span class="kbd">C</span> / <span class="kbd">V</span></td><td>Cut, copy, paste</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">D</span></td><td>Duplicate</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">A</span></td><td>Select all</td></tr>
+        <tr><td><span class="kbd">Delete</span></td><td>Delete the selection</td></tr>
+        <tr><td>Arrows</td><td>Move the selection 5 cm, or 1 cm with <span class="kbd">Shift</span></td></tr>
+      </table>
+      <h3>Arrange</h3>
+      <table>
+        <tr><th>Key</th><th>Action</th></tr>
+        <tr><td><span class="kbd">R</span> / <span class="kbd">Shift</span>+<span class="kbd">R</span></td><td>Rotate the selection 90° / 15°</td></tr>
+        <tr><td><span class="kbd">Shift</span>+<span class="kbd">H</span> / <span class="kbd">Shift</span>+<span class="kbd">V</span></td><td>Mirror horizontally / vertically</td></tr>
+        <tr><td><span class="kbd">]</span> / <span class="kbd">[</span></td><td>Bring to front / send to back</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">L</span></td><td>Lock or unlock</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">H</span></td><td>Hide</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">H</span></td><td>Show everything</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">L</span></td><td>Unlock everything</td></tr>
+      </table>
+      <h3>View</h3>
+      <table>
+        <tr><th>Key</th><th>Action</th></tr>
+        <tr><td><span class="kbd">Shift</span>+<span class="kbd">1</span></td><td>Fit the plan to the window</td></tr>
+        <tr><td><span class="kbd">Shift</span>+<span class="kbd">2</span></td><td>Zoom to the selection</td></tr>
+        <tr><td><span class="kbd">0</span></td><td>Zoom to 100%</td></tr>
+        <tr><td><span class="kbd">+</span> / <span class="kbd">-</span></td><td>Zoom in / out</td></tr>
+        <tr><td><span class="kbd">G</span> / <span class="kbd">S</span> / <span class="kbd">P</span></td><td>Grid / snap / ortho</td></tr>
+        <tr><td><span class="kbd">C</span></td><td>Dimensions</td></tr>
+        <tr><td><span class="kbd">B</span></td><td>Walls of the floor below</td></tr>
+        <tr><td><span class="kbd">Shift</span>+<span class="kbd">3</span></td><td>Switch between plan and 3D</td></tr>
+      </table>
+      <h3>File</h3>
+      <table>
+        <tr><th>Key</th><th>Action</th></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">S</span></td><td>Save</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">S</span></td><td>Save as</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">O</span></td><td>Open</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">E</span></td><td>Export</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">K</span></td><td>Find a command</td></tr>
+        <tr><td><span class="kbd">?</span></td><td>Show every key</td></tr>
+      </table>
+      <h3>While drawing or dragging</h3>
+      <table>
+        <tr><th>Hold</th><th>Effect</th></tr>
+        <tr><td><span class="kbd">Shift</span></td><td>Keep lines straight, or shapes in proportion</td></tr>
+        <tr><td><span class="kbd">Alt</span></td><td>Turn snapping off for a moment</td></tr>
+        <tr><td><span class="kbd">Alt</span> + drag</td><td>Drag a copy of the selection</td></tr>
+        <tr><td>Type a number</td><td>Exact length. <span class="kbd">Tab</span> moves to the angle and <span class="kbd">Enter</span> places it</td></tr>
+      </table>
+    </div>
 
-    <h3 lang="en">View &amp; Navigation</h3>
-    <h3 lang="es">Vista y Navegaci&oacute;n</h3>
-    <table lang="en">
-      <tr><th>Shortcut</th><th>Action</th></tr>
-      <tr><td><span class="kbd">G</span></td><td>Toggle grid</td></tr>
-      <tr><td><span class="kbd">S</span></td><td>Toggle snap-to-grid</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+scroll</td><td>Zoom in / out</td></tr>
-      <tr><td><span class="kbd">+</span> / <span class="kbd">=</span></td><td>Zoom in</td></tr>
-      <tr><td><span class="kbd">-</span></td><td>Zoom out</td></tr>
-      <tr><td><span class="kbd">0</span></td><td>Reset zoom to 100%</td></tr>
-      <tr><td>Scroll wheel</td><td>Pan canvas vertically</td></tr>
-      <tr><td><span class="kbd">Shift</span>+scroll</td><td>Pan canvas horizontally</td></tr>
-      <tr><td>Right-click drag</td><td>Pan canvas</td></tr>
-      <tr><td><span class="kbd">Space</span> + drag</td><td>Pan canvas</td></tr>
-      <tr><td><span class="kbd">&uarr;&darr;&larr;&rarr;</span></td><td>Pan canvas (when nothing selected)</td></tr>
-      <tr><td><span class="kbd">Esc</span></td><td>Deselect / cancel action</td></tr>
-    </table>
-    <table lang="es">
-      <tr><th>Atajo</th><th>Acci&oacute;n</th></tr>
-      <tr><td><span class="kbd">G</span></td><td>Activar/desactivar cuadr&iacute;cula</td></tr>
-      <tr><td><span class="kbd">S</span></td><td>Activar/desactivar ajuste a cuadr&iacute;cula</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+scroll</td><td>Acercar / alejar zoom</td></tr>
-      <tr><td><span class="kbd">+</span> / <span class="kbd">=</span></td><td>Acercar zoom</td></tr>
-      <tr><td><span class="kbd">-</span></td><td>Alejar zoom</td></tr>
-      <tr><td><span class="kbd">0</span></td><td>Restablecer zoom a 100%</td></tr>
-      <tr><td>Rueda del rat&oacute;n</td><td>Desplazar lienzo verticalmente</td></tr>
-      <tr><td><span class="kbd">Shift</span>+scroll</td><td>Desplazar lienzo horizontalmente</td></tr>
-      <tr><td>Clic derecho + arrastrar</td><td>Desplazar lienzo</td></tr>
-      <tr><td><span class="kbd">Espacio</span> + arrastrar</td><td>Desplazar lienzo</td></tr>
-      <tr><td><span class="kbd">&uarr;&darr;&larr;&rarr;</span></td><td>Desplazar lienzo (sin selecci&oacute;n)</td></tr>
-      <tr><td><span class="kbd">Esc</span></td><td>Deseleccionar / cancelar acci&oacute;n</td></tr>
-    </table>
-
-    <h3 lang="en">File Operations</h3>
-    <h3 lang="es">Operaciones de Archivo</h3>
-    <table lang="en">
-      <tr><th>Shortcut</th><th>Action</th></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">N</span></td><td>New project (prompts to save first)</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">S</span></td><td>Save project (.easyplan)</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">O</span></td><td>Load project</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Z</span></td><td>Undo</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Y</span></td><td>Redo</td></tr>
-      <tr><td><span class="kbd">Delete</span></td><td>Delete selected elements</td></tr>
-    </table>
-    <table lang="es">
-      <tr><th>Atajo</th><th>Acci&oacute;n</th></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">N</span></td><td>Nuevo proyecto (pide guardar antes)</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">S</span></td><td>Guardar proyecto (.easyplan)</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">O</span></td><td>Cargar proyecto</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Z</span></td><td>Deshacer</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Y</span></td><td>Rehacer</td></tr>
-      <tr><td><span class="kbd">Delete</span></td><td>Eliminar elementos seleccionados</td></tr>
-    </table>
-
-    <h3 lang="en">Contextual Keys</h3>
-    <h3 lang="es">Teclas Contextuales</h3>
-    <table lang="en">
-      <tr><th>Key</th><th>Context</th><th>Action</th></tr>
-      <tr><td><span class="kbd">R</span></td><td>Furniture/Stair selected</td><td>Rotate 90 degrees</td></tr>
-      <tr><td><span class="kbd">F</span></td><td>Door selected</td><td>Flip swing direction (left/right)</td></tr>
-      <tr><td><span class="kbd">G</span></td><td>Door selected</td><td>Flip side (interior/exterior)</td></tr>
-      <tr><td><span class="kbd">F</span></td><td>Stair selected</td><td>Flip horizontally</td></tr>
-      <tr><td><span class="kbd">G</span></td><td>Stair selected</td><td>Flip vertically</td></tr>
-      <tr><td><span class="kbd">Shift</span>+click</td><td>Wall tool (2nd click)</td><td>Continue chain-drawing</td></tr>
-      <tr><td><span class="kbd">Shift</span>+click</td><td>Select tool</td><td>Multi-select</td></tr>
-      <tr><td><span class="kbd">&uarr;&darr;&larr;&rarr;</span></td><td>Element(s) selected</td><td>Nudge 5 cm</td></tr>
-      <tr><td><span class="kbd">Shift</span>+<span class="kbd">&uarr;&darr;&larr;&rarr;</span></td><td>Element(s) selected</td><td>Fine nudge 1 cm</td></tr>
-      <tr><td><span class="kbd">&uarr;&darr;&larr;&rarr;</span></td><td>Nothing selected</td><td>Pan canvas</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">C</span></td><td>Element(s) selected</td><td>Copy</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">X</span></td><td>Element(s) selected</td><td>Cut</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">V</span></td><td>After copy/cut</td><td>Paste</td></tr>
-    </table>
-    <table lang="es">
-      <tr><th>Tecla</th><th>Contexto</th><th>Acci&oacute;n</th></tr>
-      <tr><td><span class="kbd">R</span></td><td>Mueble/Escalera seleccionado</td><td>Rotar 90 grados</td></tr>
-      <tr><td><span class="kbd">F</span></td><td>Puerta seleccionada</td><td>Voltear direcci&oacute;n de apertura (izq./der.)</td></tr>
-      <tr><td><span class="kbd">G</span></td><td>Puerta seleccionada</td><td>Voltear lado (interior/exterior)</td></tr>
-      <tr><td><span class="kbd">F</span></td><td>Escalera seleccionada</td><td>Voltear horizontalmente</td></tr>
-      <tr><td><span class="kbd">G</span></td><td>Escalera seleccionada</td><td>Voltear verticalmente</td></tr>
-      <tr><td><span class="kbd">Shift</span>+clic</td><td>Herramienta Muro (2do clic)</td><td>Continuar dibujando en cadena</td></tr>
-      <tr><td><span class="kbd">Shift</span>+clic</td><td>Herramienta Seleccionar</td><td>Multi-selecci&oacute;n</td></tr>
-      <tr><td><span class="kbd">&uarr;&darr;&larr;&rarr;</span></td><td>Elemento(s) seleccionado(s)</td><td>Mover 5 cm</td></tr>
-      <tr><td><span class="kbd">Shift</span>+<span class="kbd">&uarr;&darr;&larr;&rarr;</span></td><td>Elemento(s) seleccionado(s)</td><td>Mover fino 1 cm</td></tr>
-      <tr><td><span class="kbd">&uarr;&darr;&larr;&rarr;</span></td><td>Sin selecci&oacute;n</td><td>Desplazar lienzo</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">C</span></td><td>Elemento(s) seleccionado(s)</td><td>Copiar</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">X</span></td><td>Elemento(s) seleccionado(s)</td><td>Cortar</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">V</span></td><td>Despu&eacute;s de copiar/cortar</td><td>Pegar</td></tr>
-    </table>
+    <div lang="es">
+      <p>Las teclas de cada herramienta están en la tabla anterior.</p>
+      <h3>Editar</h3>
+      <table>
+        <tr><th>Tecla</th><th>Acción</th></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Z</span></td><td>Deshacer</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Y</span> o <span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">Z</span></td><td>Rehacer</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">X</span> / <span class="kbd">C</span> / <span class="kbd">V</span></td><td>Cortar, copiar, pegar</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">D</span></td><td>Duplicar</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">A</span></td><td>Seleccionar todo</td></tr>
+        <tr><td><span class="kbd">Supr</span></td><td>Eliminar la selección</td></tr>
+        <tr><td>Flechas</td><td>Mover la selección 5 cm, o 1 cm con <span class="kbd">Shift</span></td></tr>
+      </table>
+      <h3>Organizar</h3>
+      <table>
+        <tr><th>Tecla</th><th>Acción</th></tr>
+        <tr><td><span class="kbd">R</span> / <span class="kbd">Shift</span>+<span class="kbd">R</span></td><td>Girar la selección 90° / 15°</td></tr>
+        <tr><td><span class="kbd">Shift</span>+<span class="kbd">H</span> / <span class="kbd">Shift</span>+<span class="kbd">V</span></td><td>Reflejar en horizontal / vertical</td></tr>
+        <tr><td><span class="kbd">]</span> / <span class="kbd">[</span></td><td>Traer al frente / enviar al fondo</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">L</span></td><td>Bloquear o desbloquear</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">H</span></td><td>Ocultar</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">H</span></td><td>Mostrar todo</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">L</span></td><td>Desbloquear todo</td></tr>
+      </table>
+      <h3>Ver</h3>
+      <table>
+        <tr><th>Tecla</th><th>Acción</th></tr>
+        <tr><td><span class="kbd">Shift</span>+<span class="kbd">1</span></td><td>Ajustar el plano a la ventana</td></tr>
+        <tr><td><span class="kbd">Shift</span>+<span class="kbd">2</span></td><td>Acercar a la selección</td></tr>
+        <tr><td><span class="kbd">0</span></td><td>Zoom al 100%</td></tr>
+        <tr><td><span class="kbd">+</span> / <span class="kbd">-</span></td><td>Acercar / alejar</td></tr>
+        <tr><td><span class="kbd">G</span> / <span class="kbd">S</span> / <span class="kbd">P</span></td><td>Cuadrícula / ajuste / orto</td></tr>
+        <tr><td><span class="kbd">C</span></td><td>Cotas</td></tr>
+        <tr><td><span class="kbd">B</span></td><td>Muros del piso de abajo</td></tr>
+        <tr><td><span class="kbd">Shift</span>+<span class="kbd">3</span></td><td>Cambiar entre planta y 3D</td></tr>
+      </table>
+      <h3>Archivo</h3>
+      <table>
+        <tr><th>Tecla</th><th>Acción</th></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">S</span></td><td>Guardar</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">S</span></td><td>Guardar como</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">O</span></td><td>Abrir</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">E</span></td><td>Exportar</td></tr>
+        <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">K</span></td><td>Buscar un comando</td></tr>
+        <tr><td><span class="kbd">?</span></td><td>Ver todas las teclas</td></tr>
+      </table>
+      <h3>Al dibujar o arrastrar</h3>
+      <table>
+        <tr><th>Mantén</th><th>Efecto</th></tr>
+        <tr><td><span class="kbd">Shift</span></td><td>Líneas rectas o formas en proporción</td></tr>
+        <tr><td><span class="kbd">Alt</span></td><td>Desactiva el ajuste un momento</td></tr>
+        <tr><td><span class="kbd">Alt</span> + arrastrar</td><td>Arrastra una copia de la selección</td></tr>
+        <tr><td>Escribe un número</td><td>Largo exacto. <span class="kbd">Tab</span> pasa al ángulo y <span class="kbd">Enter</span> lo coloca</td></tr>
+      </table>
+    </div>
 
     <!-- 5. Walls -->
     <h2 id="walls">
@@ -585,21 +592,21 @@
     <div lang="en">
       <p>Walls are the foundation of any floor plan. They connect two endpoints and have configurable thickness and height.</p>
 
-      <h3>Drawing Walls</h3>
+      <h3>Drawing walls</h3>
       <ol>
-        <li>Press <span class="kbd">W</span> to activate the Wall tool</li>
-        <li>Click to place the start point (snaps to grid and existing endpoints)</li>
-        <li>Move the cursor to see a preview line</li>
-        <li>Click again to place the end point and create the wall</li>
-        <li><strong>Chain mode:</strong> Hold <span class="kbd">Shift</span> on the second click to start a new wall from the endpoint</li>
-        <li>Press <span class="kbd">Esc</span> to cancel</li>
+        <li>Press <span class="kbd">W</span></li>
+        <li>Click the first corner</li>
+        <li>Click the next corner, or type its length and press <span class="kbd">Enter</span></li>
+        <li>Go on corner by corner. The walls end when you click the first corner again, press <span class="kbd">Esc</span> or right-click</li>
       </ol>
+      <p>Choose <strong>Rectangle</strong> in the options bar to draw four walls with one drag. Walls join by themselves at corners and where one meets another.</p>
+      <p>Drag a wall to move it: the walls joined to it, its doors and windows, and the rooms on both sides follow.</p>
 
       <h3>Wall Properties</h3>
       <table>
         <tr><th>Property</th><th>Default</th><th>Range</th></tr>
-        <tr><td>Thickness</td><td>0.15 m</td><td>0.05 &ndash; 1.0 m</td></tr>
-        <tr><td>Height</td><td>2.8 m</td><td>0.5 &ndash; 10 m</td></tr>
+        <tr><td>Thickness</td><td>0.15 m</td><td>0.03 &ndash; 1.5 m</td></tr>
+        <tr><td>Height</td><td>2.8 m</td><td>0.1 &ndash; 20 m</td></tr>
         <tr><td>Color (outline)</td><td>Black</td><td>Any color</td></tr>
         <tr><td>Fill Color</td><td>Dark gray</td><td>Any color</td></tr>
       </table>
@@ -623,21 +630,21 @@
     <div lang="es">
       <p>Los muros son la base de cualquier plano. Conectan dos puntos y tienen espesor y altura configurables.</p>
 
-      <h3>Dibujar Muros</h3>
+      <h3>Dibujar muros</h3>
       <ol>
-        <li>Presiona <span class="kbd">W</span> para activar la herramienta de Muro</li>
-        <li>Clic para colocar el punto de inicio (se ajusta a la cuadr&iacute;cula y puntos existentes)</li>
-        <li>Mueve el cursor para ver una vista previa de la l&iacute;nea</li>
-        <li>Clic de nuevo para colocar el punto final y crear el muro</li>
-        <li><strong>Modo cadena:</strong> Mantén <span class="kbd">Shift</span> en el segundo clic para iniciar un nuevo muro desde ese punto</li>
-        <li>Presiona <span class="kbd">Esc</span> para cancelar</li>
+        <li>Pulsa <span class="kbd">W</span></li>
+        <li>Haz clic en la primera esquina</li>
+        <li>Haz clic en la siguiente, o escribe su largo y pulsa <span class="kbd">Enter</span></li>
+        <li>Sigue esquina por esquina. Los muros terminan cuando vuelves a la primera, pulsas <span class="kbd">Esc</span> o haces clic derecho</li>
       </ol>
+      <p>Elige <strong>Rectángulo</strong> en la barra de opciones para dibujar cuatro muros de un solo arrastre. Los muros se unen solos en las esquinas y donde uno toca a otro.</p>
+      <p>Arrastra un muro para moverlo: lo siguen los muros unidos a él, sus puertas y ventanas, y los cuartos de ambos lados.</p>
 
       <h3>Propiedades del Muro</h3>
       <table>
         <tr><th>Propiedad</th><th>Predeterminado</th><th>Rango</th></tr>
-        <tr><td>Espesor</td><td>0.15 m</td><td>0.05 &ndash; 1.0 m</td></tr>
-        <tr><td>Altura</td><td>2.8 m</td><td>0.5 &ndash; 10 m</td></tr>
+        <tr><td>Espesor</td><td>0.15 m</td><td>0.03 &ndash; 1.5 m</td></tr>
+        <tr><td>Altura</td><td>2.8 m</td><td>0.1 &ndash; 20 m</td></tr>
         <tr><td>Color (contorno)</td><td>Negro</td><td>Cualquier color</td></tr>
         <tr><td>Color de Relleno</td><td>Gris oscuro</td><td>Cualquier color</td></tr>
       </table>
@@ -689,7 +696,7 @@
         <tr><td>Side</td><td>Interior / Exterior</td></tr>
       </table>
 
-      <div class="tip"><strong>Tip:</strong> Select a door and press <span class="kbd">F</span> to flip its swing direction (left/right), or press <span class="kbd">G</span> to flip which side of the wall it opens to.</div>
+      <div class="tip"><strong>Tip:</strong> Select a door and press <span class="kbd">F</span> to change the side of the wall it opens to, or <span class="kbd">G</span> to move the hinge to the other end.</div>
     </div>
 
     <div lang="es">
@@ -717,7 +724,7 @@
         <tr><td>Lado</td><td>Interior / Exterior</td></tr>
       </table>
 
-      <div class="tip"><strong>Consejo:</strong> Selecciona una puerta y presiona <span class="kbd">F</span> para voltear la direcci&oacute;n de apertura (izquierda/derecha), o presiona <span class="kbd">G</span> para voltear de qu&eacute; lado del muro se abre.</div>
+      <div class="tip"><strong>Consejo:</strong> Selecciona una puerta y pulsa <span class="kbd">F</span> para cambiar el lado del muro hacia el que abre, o <span class="kbd">G</span> para pasar la bisagra al otro extremo.</div>
     </div>
 
     <!-- 7. Windows -->
@@ -934,8 +941,7 @@
       <table>
         <tr><th>Property</th><th>Default</th></tr>
         <tr><td>Width</td><td>1.0 m</td></tr>
-        <tr><td>Length</td><td>3.0 m</td></tr>
-        <tr><td>Treads</td><td>12</td></tr>
+        <tr><td>Length and treads</td><td>Set from the floor height, so the steps are comfortable to climb</td></tr>
         <tr><td>Direction</td><td>Up / Down</td></tr>
         <tr><td>Riser Height</td><td>Calculated from floor height</td></tr>
       </table>
@@ -959,8 +965,7 @@
       <table>
         <tr><th>Propiedad</th><th>Predeterminado</th></tr>
         <tr><td>Ancho</td><td>1.0 m</td></tr>
-        <tr><td>Largo</td><td>3.0 m</td></tr>
-        <tr><td>Pelda&ntilde;os</td><td>12</td></tr>
+        <tr><td>Largo y pelda&ntilde;os</td><td>Seg&uacute;n la altura del piso, para que los escalones sean c&oacute;modos</td></tr>
         <tr><td>Direcci&oacute;n</td><td>Sube / Baja</td></tr>
         <tr><td>Altura Contrahuella</td><td>Calculada desde la altura del piso</td></tr>
       </table>
@@ -976,11 +981,11 @@
       <p>Specialized line types used in architectural conventions for site plans and construction drawings.</p>
       <table>
         <tr><th>Type</th><th>Pattern</th><th>Use</th></tr>
-        <tr><td>Boundary (Colindancia)</td><td>Red dash-dot</td><td>Property boundary lines</td></tr>
-        <tr><td>Lot Limit</td><td>Orange dashed</td><td>Lot limit lines</td></tr>
-        <tr><td>Axis (Eje)</td><td>Blue center-line</td><td>Structural/planning axes</td></tr>
-        <tr><td>Setback</td><td>Green short-dash</td><td>Building setback / restriction lines (min. distance from property line)</td></tr>
-        <tr><td>Center</td><td>Purple center-line</td><td>Centerline references for walls, corridors, or structural grids</td></tr>
+        <tr><td>Boundary (Colindancia)</td><td>Terracotta dashes</td><td>Property boundary lines</td></tr>
+        <tr><td>Lot Limit</td><td>Red dash-dot</td><td>Lot limit lines</td></tr>
+        <tr><td>Axis (Eje)</td><td>Green center line</td><td>Structural/planning axes</td></tr>
+        <tr><td>Setback</td><td>Blue short dashes</td><td>Building setback / restriction lines (min. distance from property line)</td></tr>
+        <tr><td>Center</td><td>Green center line</td><td>Centerline references for walls, corridors, or structural grids</td></tr>
       </table>
       <div class="tip"><strong>Tip:</strong> You can also use architectural lines to indicate conceptual space divisions where there are no physical walls &mdash; for example, using Axis lines to separate functional zones like living and dining areas in an open-plan layout.</div>
     </div>
@@ -989,11 +994,11 @@
       <p>Tipos de l&iacute;neas especializados usados en convenciones arquitect&oacute;nicas para planos de sitio y dibujos de construcci&oacute;n.</p>
       <table>
         <tr><th>Tipo</th><th>Patr&oacute;n</th><th>Uso</th></tr>
-        <tr><td>Colindancia</td><td>Rojo punto-raya</td><td>L&iacute;neas de l&iacute;mite de propiedad</td></tr>
-        <tr><td>L&iacute;mite de Lote</td><td>Naranja discontinuo</td><td>L&iacute;neas de l&iacute;mite de lote</td></tr>
-        <tr><td>Eje</td><td>Azul l&iacute;nea central</td><td>Ejes estructurales/de planeaci&oacute;n</td></tr>
-        <tr><td>Restricci&oacute;n</td><td>Verde raya corta</td><td>L&iacute;neas de retiro (distancia m&iacute;nima desde l&iacute;mite de propiedad)</td></tr>
-        <tr><td>Eje Central</td><td>Morado l&iacute;nea central</td><td>Referencias de l&iacute;nea central para muros, pasillos o ejes estructurales</td></tr>
+        <tr><td>Colindancia</td><td>Rayas terracota</td><td>L&iacute;neas de l&iacute;mite de propiedad</td></tr>
+        <tr><td>L&iacute;mite de Lote</td><td>Rojo punto-raya</td><td>L&iacute;neas de l&iacute;mite de lote</td></tr>
+        <tr><td>Eje</td><td>Verde l&iacute;nea de centro</td><td>Ejes estructurales/de planeaci&oacute;n</td></tr>
+        <tr><td>Restricci&oacute;n</td><td>Azul raya corta</td><td>L&iacute;neas de retiro (distancia m&iacute;nima desde l&iacute;mite de propiedad)</td></tr>
+        <tr><td>Eje Central</td><td>Verde l&iacute;nea de centro</td><td>Referencias de l&iacute;nea central para muros, pasillos o ejes estructurales</td></tr>
       </table>
       <div class="tip"><strong>Consejo:</strong> Tambi&eacute;n puedes usar l&iacute;neas arquitect&oacute;nicas para indicar divisiones conceptuales de espacio donde no hay muros f&iacute;sicos &mdash; por ejemplo, usando l&iacute;neas de Eje para separar zonas funcionales como sala y comedor en un plano abierto.</div>
     </div>
@@ -1006,44 +1011,32 @@
 
     <div lang="en">
       <h3>Dimensions</h3>
-      <p>Dimension lines show distances between two points with automatic measurement labels.</p>
       <ol>
-        <li>Press <span class="kbd">M</span> to activate the Dimension tool</li>
-        <li>Click the start point</li>
-        <li>Click the end point</li>
-        <li>Adjust the offset distance in Properties to move the line away from the wall</li>
+        <li>Press <span class="kbd">M</span></li>
+        <li>Click the two points to measure</li>
+        <li>Click again where the dimension line goes</li>
       </ol>
-
-      <h3>Text Labels</h3>
-      <p>Free-form text labels for annotations, room names, or notes.</p>
-      <ol>
-        <li>Press <span class="kbd">T</span> to activate the Text tool</li>
-        <li>Click anywhere on the canvas</li>
-        <li>Edit the text content, font size, color, and rotation in the Properties panel</li>
-      </ol>
-
-      <div class="tip"><strong>Tip:</strong> Toggle dimension visibility with the Dimensions button in the top bar. This hides/shows all dimension lines on the canvas.</div>
+      <p><strong>Plan > Dimension the exterior</strong> adds the full set around the house in one step: openings, walls and overall lengths. Dimensions on the drawing are written in the project units, without repeating the unit. When two texts would overlap, zoom in to see both.</p>
+      <h3>Measure without drawing</h3>
+      <p>Press <span class="kbd">K</span> and click points to read distances, the perimeter and the area.</p>
+      <h3>Text</h3>
+      <p>Press <span class="kbd">T</span>, click and type. Double-click a text to edit it. Size, color and rotation are in Properties.</p>
+      <div class="tip"><strong>Tip:</strong> <span class="kbd">C</span> shows or hides every dimension.</div>
     </div>
 
     <div lang="es">
       <h3>Cotas</h3>
-      <p>Las l&iacute;neas de cota muestran distancias entre dos puntos con etiquetas de medici&oacute;n autom&aacute;ticas.</p>
       <ol>
-        <li>Presiona <span class="kbd">M</span> para activar la herramienta de Cota</li>
-        <li>Haz clic en el punto de inicio</li>
-        <li>Haz clic en el punto final</li>
-        <li>Ajusta la distancia de desplazamiento en Propiedades para mover la l&iacute;nea lejos del muro</li>
+        <li>Pulsa <span class="kbd">M</span></li>
+        <li>Haz clic en los dos puntos que quieres medir</li>
+        <li>Haz otro clic donde va la línea de cota</li>
       </ol>
-
-      <h3>Etiquetas de Texto</h3>
-      <p>Etiquetas de texto libre para anotaciones, nombres de cuartos o notas.</p>
-      <ol>
-        <li>Presiona <span class="kbd">T</span> para activar la herramienta de Texto</li>
-        <li>Haz clic en cualquier lugar del lienzo</li>
-        <li>Edita el contenido del texto, tama&ntilde;o de fuente, color y rotaci&oacute;n en el panel de Propiedades</li>
-      </ol>
-
-      <div class="tip"><strong>Consejo:</strong> Activa/desactiva la visibilidad de cotas con el bot&oacute;n Cotas en la barra superior. Esto oculta/muestra todas las l&iacute;neas de cota en el lienzo.</div>
+      <p><strong>Plano > Acotar el exterior</strong> agrega todas las cotas alrededor de la casa en un paso: vanos, muros y largos totales. Las cotas del dibujo usan las unidades del proyecto, sin repetir la unidad. Si dos textos se encimarían, acércate para ver los dos.</p>
+      <h3>Medir sin dibujar</h3>
+      <p>Pulsa <span class="kbd">K</span> y haz clic en puntos para leer distancias, el perímetro y el área.</p>
+      <h3>Texto</h3>
+      <p>Pulsa <span class="kbd">T</span>, haz clic y escribe. Haz doble clic en un texto para editarlo. El tamaño, el color y la rotación están en Propiedades.</p>
+      <div class="tip"><strong>Consejo:</strong> <span class="kbd">C</span> muestra u oculta todas las cotas.</div>
     </div>
 
     <!-- 13. Views -->
@@ -1053,27 +1046,21 @@
     </h2>
 
     <div lang="en">
-      <h3>Plan View (Planta)</h3>
-      <p>Default orthographic top-down view. Shows all walls, openings, furniture, rooms, dimensions, and annotations. This is where most design work happens.</p>
-      <p>A compass marker is shown on canvas/export with true North and the configured Front direction. North angle is adjustable to match lot orientation.</p>
-
-      <h3>Isometric View (3D)</h3>
-      <p>Pseudo-3D axonometric projection showing the building in three dimensions. Walls display their full height, doors and windows show their openings. Rotation and elevation can be adjusted.</p>
-      <p>3D now includes improved shading, cleaner depth layering, and better orbit controls for mouse wheel and touch gestures.</p>
-      <p>A compass marker is also shown in 3D/export to keep orientation clear (North + Front) using the same adjustable North angle.</p>
-      <div class="warn"><strong>Note:</strong> Section and Facade tabs are currently disabled in the active UI flow to prioritize stability and quality in Plan + 3D.</div>
+      <h3>Plan</h3>
+      <p>The view from above, where you draw. The compass shows north and the side the front faces; both are in the project settings.</p>
+      <h3>3D</h3>
+      <p>Drag to orbit and scroll to zoom. <strong>Cutaway</strong> lowers the walls to see inside.</p>
+      <h3>Walkthrough</h3>
+      <p>Walk through the house at eye level with <span class="kbd">W</span> <span class="kbd">A</span> <span class="kbd">S</span> <span class="kbd">D</span> or the arrows, and drag to look around. <span class="kbd">F</span> opens doors and climbs stairs. <span class="kbd">Esc</span> exits.</p>
     </div>
 
     <div lang="es">
-      <h3>Vista de Planta</h3>
-      <p>Vista ortogr&aacute;fica superior predeterminada. Muestra todos los muros, aberturas, muebles, cuartos, cotas y anotaciones. Aqu&iacute; es donde ocurre la mayor&iacute;a del trabajo de dise&ntilde;o.</p>
-      <p>Se muestra un marcador de orientaci&oacute;n en lienzo/exportaci&oacute;n con Norte real y la direcci&oacute;n de frente configurada. El &aacute;ngulo norte es ajustable para coincidir con la orientaci&oacute;n del lote.</p>
-
-      <h3>Vista Isom&eacute;trica (3D)</h3>
-      <p>Proyecci&oacute;n axonom&eacute;trica pseudo-3D mostrando el edificio en tres dimensiones. Los muros muestran su altura completa, las puertas y ventanas muestran sus aberturas. Se puede ajustar rotaci&oacute;n y elevaci&oacute;n.</p>
-      <p>El 3D ahora incluye mejor sombreado, mejor orden de profundidad y mejores controles de &oacute;rbita para rueda del mouse y gestos t&aacute;ctiles.</p>
-      <p>Tambi&eacute;n se muestra un marcador de orientaci&oacute;n en 3D/exportaci&oacute;n para mantener clara la orientaci&oacute;n (Norte + Frente) usando el mismo &aacute;ngulo norte ajustable.</p>
-      <div class="warn"><strong>Nota:</strong> Las pesta&ntilde;as de Corte y Fachada est&aacute;n deshabilitadas en el flujo activo para priorizar estabilidad y calidad en Planta + 3D.</div>
+      <h3>Planta</h3>
+      <p>La vista desde arriba, donde dibujas. La brújula muestra el norte y el lado hacia el que da el frente; los dos están en los ajustes del proyecto.</p>
+      <h3>3D</h3>
+      <p>Arrastra para girar y usa la rueda para acercar. <strong>Corte</strong> baja los muros para ver el interior.</p>
+      <h3>Recorrido</h3>
+      <p>Camina por la casa a la altura de los ojos con <span class="kbd">W</span> <span class="kbd">A</span> <span class="kbd">S</span> <span class="kbd">D</span> o las flechas, y arrastra para mirar. <span class="kbd">F</span> abre puertas y sube escaleras. <span class="kbd">Esc</span> sale.</p>
     </div>
 
     <!-- 14. Floors -->
@@ -1083,37 +1070,25 @@
     </h2>
 
     <div lang="en">
-      <p>EasyPlans supports multi-floor projects. Each floor has its own independent set of elements.</p>
-
-      <h3>Floor Operations</h3>
+      <p>The floors are tabs in the bottom bar. Each one has its own elements and height.</p>
       <table>
         <tr><th>Action</th><th>How</th></tr>
-        <tr><td>Add floor</td><td>Click the <strong>+</strong> button in the bottom bar floor tabs</td></tr>
-        <tr><td>Switch floor</td><td>Click a floor tab name</td></tr>
-        <tr><td>Rename floor</td><td>Double-click the floor tab name</td></tr>
-        <tr><td>Duplicate floor</td><td>Hover tab, click the <strong>&#10697;</strong> copy icon</td></tr>
-        <tr><td>Delete floor</td><td>Hover tab, click the <strong>&times;</strong> button (only if 2+ floors exist)</td></tr>
+        <tr><td>Add a floor</td><td><strong>+</strong> beside the tabs</td></tr>
+        <tr><td>Rename, duplicate or delete</td><td>The arrow on the tab of the open floor</td></tr>
+        <tr><td>Start from the floor below</td><td><strong>Plan > Copy walls from the floor below</strong>, or the button on an empty floor</td></tr>
+        <tr><td>See the floor below</td><td><span class="kbd">B</span>. Its walls show in gray under the plan and your lines snap to them. They are not exported</td></tr>
       </table>
-
-      <h3>Floor Properties</h3>
-      <p>Each floor has a name, level index, and floor-to-floor height (default 3.0 m). The height affects 3D isometric visualization.</p>
     </div>
 
     <div lang="es">
-      <p>EasyPlans soporta proyectos multi-piso. Cada piso tiene su propio conjunto independiente de elementos.</p>
-
-      <h3>Operaciones de Piso</h3>
+      <p>Los pisos son pestañas en la barra inferior. Cada uno tiene sus propios elementos y su altura.</p>
       <table>
-        <tr><th>Acci&oacute;n</th><th>C&oacute;mo</th></tr>
-        <tr><td>Agregar piso</td><td>Clic en el bot&oacute;n <strong>+</strong> en las pesta&ntilde;as de piso de la barra inferior</td></tr>
-        <tr><td>Cambiar de piso</td><td>Clic en el nombre de la pesta&ntilde;a del piso</td></tr>
-        <tr><td>Renombrar piso</td><td>Doble clic en el nombre de la pesta&ntilde;a del piso</td></tr>
-        <tr><td>Duplicar piso</td><td>Pasar el cursor sobre la pesta&ntilde;a, clic en el &iacute;cono de copiar <strong>&#10697;</strong></td></tr>
-        <tr><td>Eliminar piso</td><td>Pasar el cursor sobre la pesta&ntilde;a, clic en el bot&oacute;n <strong>&times;</strong> (solo si hay 2+ pisos)</td></tr>
+        <tr><th>Acción</th><th>Cómo</th></tr>
+        <tr><td>Agregar un piso</td><td><strong>+</strong> junto a las pestañas</td></tr>
+        <tr><td>Renombrar, duplicar o eliminar</td><td>La flecha en la pestaña del piso abierto</td></tr>
+        <tr><td>Partir del piso de abajo</td><td><strong>Plano > Copiar muros del piso de abajo</strong>, o el botón en un piso vacío</td></tr>
+        <tr><td>Ver el piso de abajo</td><td><span class="kbd">B</span>. Sus muros se ven en gris bajo el plano y tus líneas se ajustan a ellos. No se exportan</td></tr>
       </table>
-
-      <h3>Propiedades del Piso</h3>
-      <p>Cada piso tiene un nombre, &iacute;ndice de nivel y altura piso a piso (predeterminado 3.0 m). La altura afecta la visualizaci&oacute;n isom&eacute;trica 3D.</p>
     </div>
 
     <!-- 15. Export & Save -->
@@ -1123,65 +1098,37 @@
     </h2>
 
     <div lang="en">
-      <h3>Save Project (.easyplan)</h3>
-      <p>Press <span class="kbd">Ctrl</span>+<span class="kbd">S</span> or click the save button. Your project downloads as a <code>.easyplan</code> file that preserves all floors, elements, and settings.</p>
-
-      <h3>Load Project</h3>
-      <p>Press <span class="kbd">Ctrl</span>+<span class="kbd">O</span> or click the load button. Select a <code>.easyplan</code> or <code>.json</code> file to restore a project.</p>
-
-      <h3>New Project</h3>
-      <p>Click the <strong>New Project</strong> button (or press <span class="kbd">Ctrl</span>+<span class="kbd">N</span>) to start a blank canvas. If your current project has content, EasyPlans asks whether to save first. You can save, continue without saving, or cancel.</p>
-
-      <h3>Clear Canvas</h3>
-      <p>Use the <strong>Clear Canvas</strong> button to remove all elements from all floors in the current project. A confirmation dialog appears before anything is deleted.</p>
-
-      <h3>Auto-Save</h3>
-      <p>EasyPlans automatically saves your work to browser local storage. If you close the tab accidentally, your project will be restored when you reopen the app.</p>
-
+      <h3>Save and open</h3>
+      <p><span class="kbd">Ctrl</span>+<span class="kbd">S</span> saves an <code>.easyplan</code> file with every floor and setting. In Chrome and Edge, saving again updates the same file; other browsers download a new copy. <span class="kbd">Ctrl</span>+<span class="kbd">O</span> opens a file, and so does dropping it on the canvas.</p>
+      <p>Your work is also kept in this browser as you go. Clearing the browser data erases that copy, so save a file of anything that matters.</p>
       <h3>Export</h3>
-      <p>Click the export button to open the Export dialog:</p>
+      <p>Press <span class="kbd">Ctrl</span>+<span class="kbd">E</span>. The preview shows the page as it will come out.</p>
       <table>
-        <tr><th>Option</th><th>Details</th></tr>
-        <tr><td>Format</td><td>PNG (with background), PNG Transparent, or PDF</td></tr>
-        <tr><td>Paper Size</td><td>A4, A3, or Letter</td></tr>
-        <tr><td>Title Block</td><td>Optional professional title block with project name, author, date, and scale</td></tr>
-        <tr><td>Project Name</td><td>Custom name for the title block</td></tr>
-        <tr><td>Author</td><td>Your name for the title block</td></tr>
+        <tr><th>Format</th><th>Use it for</th></tr>
+        <tr><td>PDF</td><td>Printing to scale. One floor, or every floor with one page each</td></tr>
+        <tr><td>PNG</td><td>Documents and messages, at 300 dpi, with an optional transparent background</td></tr>
+        <tr><td>SVG</td><td>Illustrator, Inkscape or the web</td></tr>
+        <tr><td>DXF</td><td>AutoCAD and other CAD programs, in meters and with layers</td></tr>
       </table>
-
-      <h3>Scale Options</h3>
-      <p>10 preset scales plus custom entry: 1:10, 1:20, 1:25, 1:50, 1:75, 1:100 (default), 1:150, 1:200, 1:250, 1:500.</p>
+      <p>The paper can be A4, A3 or Letter, and the scale any 1:n or <strong>Fit to page</strong>. The title block has the project, floor, author, date, scale, a scale bar and north.</p>
+      <div class="warn"><strong>Print at 100%.</strong> Turn off “fit to page” in the printer window, or the drawing loses its scale.</div>
     </div>
 
     <div lang="es">
-      <h3>Guardar Proyecto (.easyplan)</h3>
-      <p>Presiona <span class="kbd">Ctrl</span>+<span class="kbd">S</span> o haz clic en el bot&oacute;n de guardar. Tu proyecto se descarga como un archivo <code>.easyplan</code> que preserva todos los pisos, elementos y configuraciones.</p>
-
-      <h3>Cargar Proyecto</h3>
-      <p>Presiona <span class="kbd">Ctrl</span>+<span class="kbd">O</span> o haz clic en el bot&oacute;n de cargar. Selecciona un archivo <code>.easyplan</code> o <code>.json</code> para restaurar un proyecto.</p>
-
-      <h3>Nuevo Proyecto</h3>
-      <p>Haz clic en el bot&oacute;n <strong>Nuevo proyecto</strong> (o presiona <span class="kbd">Ctrl</span>+<span class="kbd">N</span>) para iniciar un lienzo en blanco. Si el proyecto actual tiene contenido, EasyPlans pregunta si deseas guardar primero. Puedes guardar, continuar sin guardar o cancelar.</p>
-
-      <h3>Limpiar Lienzo</h3>
-      <p>Usa el bot&oacute;n <strong>Limpiar lienzo</strong> para eliminar todos los elementos de todos los pisos del proyecto actual. Antes de borrar, aparece una confirmaci&oacute;n.</p>
-
-      <h3>Autoguardado</h3>
-      <p>EasyPlans guarda autom&aacute;ticamente tu trabajo en el almacenamiento local del navegador. Si cierras la pesta&ntilde;a accidentalmente, tu proyecto se restaurar&aacute; cuando reabras la aplicaci&oacute;n.</p>
-
+      <h3>Guardar y abrir</h3>
+      <p><span class="kbd">Ctrl</span>+<span class="kbd">S</span> guarda un archivo <code>.easyplan</code> con todos los pisos y ajustes. En Chrome y Edge, guardar de nuevo actualiza el mismo archivo; otros navegadores descargan una copia nueva. <span class="kbd">Ctrl</span>+<span class="kbd">O</span> abre un archivo, y también puedes soltarlo en el lienzo.</p>
+      <p>Tu trabajo también se conserva en este navegador mientras dibujas. Si borras los datos del navegador se pierde esa copia, así que guarda un archivo de lo que te importe.</p>
       <h3>Exportar</h3>
-      <p>Haz clic en el bot&oacute;n de exportar para abrir el di&aacute;logo de Exportaci&oacute;n:</p>
+      <p>Pulsa <span class="kbd">Ctrl</span>+<span class="kbd">E</span>. La vista previa muestra la hoja tal como saldrá.</p>
       <table>
-        <tr><th>Opci&oacute;n</th><th>Detalles</th></tr>
-        <tr><td>Formato</td><td>PNG (con fondo), PNG Transparente, o PDF</td></tr>
-        <tr><td>Tama&ntilde;o de Papel</td><td>A4, A3, o Carta</td></tr>
-        <tr><td>Cuadro de T&iacute;tulo</td><td>Cuadro de t&iacute;tulo profesional opcional con nombre del proyecto, autor, fecha y escala</td></tr>
-        <tr><td>Nombre del Proyecto</td><td>Nombre personalizado para el cuadro de t&iacute;tulo</td></tr>
-        <tr><td>Autor</td><td>Tu nombre para el cuadro de t&iacute;tulo</td></tr>
+        <tr><th>Formato</th><th>Para qué sirve</th></tr>
+        <tr><td>PDF</td><td>Imprimir a escala. Un piso, o todos con una página cada uno</td></tr>
+        <tr><td>PNG</td><td>Documentos y mensajes, a 300 ppp, con fondo transparente opcional</td></tr>
+        <tr><td>SVG</td><td>Illustrator, Inkscape o la web</td></tr>
+        <tr><td>DXF</td><td>AutoCAD y otros programas CAD, en metros y con capas</td></tr>
       </table>
-
-      <h3>Opciones de Escala</h3>
-      <p>10 escalas preestablecidas m&aacute;s entrada personalizada: 1:10, 1:20, 1:25, 1:50, 1:75, 1:100 (predeterminada), 1:150, 1:200, 1:250, 1:500.</p>
+      <p>El papel puede ser A4, A3 o Carta, y la escala cualquier 1:n o <strong>Ajustar a la página</strong>. El cuadro de título lleva proyecto, piso, autor, fecha, escala, escala gráfica y norte.</p>
+      <div class="warn"><strong>Imprime al 100%.</strong> Desactiva “ajustar a la página” en la ventana de la impresora, o el dibujo pierde su escala.</div>
     </div>
 
     <!-- 16. Navigation -->
@@ -1193,63 +1140,37 @@
     <div lang="en">
       <table>
         <tr><th>Action</th><th>How</th></tr>
-        <tr><td>Pan</td><td>Click and drag on empty canvas space</td></tr>
-        <tr><td>Zoom in</td><td>Scroll wheel up, or press <span class="kbd">+</span></td></tr>
-        <tr><td>Zoom out</td><td>Scroll wheel down, or press <span class="kbd">-</span></td></tr>
-        <tr><td>Reset zoom</td><td>Press <span class="kbd">0</span></td></tr>
-        <tr><td>Zoom to fit</td><td>Click the <strong>&#8865;</strong> button in the bottom bar</td></tr>
+        <tr><td>Move around</td><td>Scroll, drag with the right or middle button, or <span class="kbd">Space</span> + drag. The arrows also work with nothing selected</td></tr>
+        <tr><td>Zoom</td><td><span class="kbd">Ctrl</span> + scroll, at the pointer. <span class="kbd">+</span> and <span class="kbd">-</span> also work</td></tr>
+        <tr><td>Fit the plan</td><td><span class="kbd">Shift</span>+<span class="kbd">1</span></td></tr>
       </table>
-
-      <h3>Grid &amp; Snap</h3>
-      <table>
-        <tr><th>Feature</th><th>Toggle</th><th>Details</th></tr>
-        <tr><td>Grid</td><td>Top bar button</td><td>Major grid: 1.0 m, Minor grid: 0.1 m spacing</td></tr>
-        <tr><td>Snap</td><td>Top bar button</td><td>Snaps to grid, wall endpoints, and angle constraints (0/45/90 degrees)</td></tr>
-        <tr><td>Dimensions</td><td>Top bar button</td><td>Show/hide dimension annotations on canvas</td></tr>
-        <tr><td>New Project</td><td>Top bar button / Ctrl+N</td><td>Prompts to save current work before opening a blank project</td></tr>
-        <tr><td>Clear Canvas</td><td>Top bar button</td><td>Asks for confirmation, then removes all elements on all floors</td></tr>
-      </table>
-
-      <h3>Mobile / Touch Controls</h3>
+      <h3>Snapping</h3>
+      <p>Lines and objects catch on wall ends, middles, crossings, faces and the grid. A label says what they caught. <span class="kbd">S</span> turns it off, and holding <span class="kbd">Alt</span> skips it for a moment. Ortho (<span class="kbd">P</span>) keeps lines horizontal or vertical.</p>
+      <h3>Touch</h3>
       <table>
         <tr><th>Gesture</th><th>Action</th></tr>
-        <tr><td>1 finger tap</td><td>Use current tool (draw, select, place)</td></tr>
-        <tr><td>1 finger drag</td><td>Draw with current tool or move selected element</td></tr>
-        <tr><td>2 finger drag</td><td>Pan the canvas</td></tr>
-        <tr><td>2 finger pinch</td><td>Zoom in / out</td></tr>
+        <tr><td>Tap</td><td>Use the tool</td></tr>
+        <tr><td>Drag with one finger</td><td>Place with the tool, move what is selected, or move around the plan</td></tr>
+        <tr><td>Two fingers</td><td>Move around and zoom</td></tr>
       </table>
-      <div class="tip"><strong>Mobile:</strong> Sidebars auto-collapse on small screens at load time so the canvas remains visible.</div>
     </div>
 
     <div lang="es">
       <table>
-        <tr><th>Acci&oacute;n</th><th>C&oacute;mo</th></tr>
-        <tr><td>Desplazar</td><td>Clic y arrastrar en el espacio vac&iacute;o del lienzo</td></tr>
-        <tr><td>Acercar zoom</td><td>Rueda del rat&oacute;n hacia arriba, o presiona <span class="kbd">+</span></td></tr>
-        <tr><td>Alejar zoom</td><td>Rueda del rat&oacute;n hacia abajo, o presiona <span class="kbd">-</span></td></tr>
-        <tr><td>Restablecer zoom</td><td>Presiona <span class="kbd">0</span></td></tr>
-        <tr><td>Ajustar a vista</td><td>Clic en el bot&oacute;n <strong>&#8865;</strong> en la barra inferior</td></tr>
+        <tr><th>Acción</th><th>Cómo</th></tr>
+        <tr><td>Moverse</td><td>Rueda, arrastrar con el botón derecho o central, o <span class="kbd">Espacio</span> + arrastrar. Las flechas también sirven sin selección</td></tr>
+        <tr><td>Zoom</td><td><span class="kbd">Ctrl</span> + rueda, en el puntero. También <span class="kbd">+</span> y <span class="kbd">-</span></td></tr>
+        <tr><td>Ajustar el plano</td><td><span class="kbd">Shift</span>+<span class="kbd">1</span></td></tr>
       </table>
-
-      <h3>Cuadr&iacute;cula y Ajuste</h3>
+      <h3>Ajuste</h3>
+      <p>Las líneas y los objetos se ajustan a extremos, mitades, cruces y caras de los muros, y a la cuadrícula. Una etiqueta dice a qué se ajustaron. <span class="kbd">S</span> lo desactiva y mantener <span class="kbd">Alt</span> lo omite un momento. Orto (<span class="kbd">P</span>) mantiene las líneas horizontales o verticales.</p>
+      <h3>Pantalla táctil</h3>
       <table>
-        <tr><th>Caracter&iacute;stica</th><th>Activar</th><th>Detalles</th></tr>
-        <tr><td>Cuadr&iacute;cula</td><td>Bot&oacute;n barra superior</td><td>Cuadr&iacute;cula mayor: 1.0 m, menor: 0.1 m de espaciado</td></tr>
-        <tr><td>Ajuste</td><td>Bot&oacute;n barra superior</td><td>Se ajusta a cuadr&iacute;cula, puntos de muro y restricciones de &aacute;ngulo (0/45/90 grados)</td></tr>
-        <tr><td>Cotas</td><td>Bot&oacute;n barra superior</td><td>Mostrar/ocultar anotaciones de cotas en el lienzo</td></tr>
-        <tr><td>Nuevo proyecto</td><td>Bot&oacute;n barra superior / Ctrl+N</td><td>Pregunta si deseas guardar antes de abrir un proyecto en blanco</td></tr>
-        <tr><td>Limpiar lienzo</td><td>Bot&oacute;n barra superior</td><td>Pide confirmaci&oacute;n y luego elimina todos los elementos de todos los pisos</td></tr>
+        <tr><th>Gesto</th><th>Acción</th></tr>
+        <tr><td>Tocar</td><td>Usar la herramienta</td></tr>
+        <tr><td>Arrastrar con un dedo</td><td>Colocar con la herramienta, mover lo seleccionado o moverse por el plano</td></tr>
+        <tr><td>Dos dedos</td><td>Moverse y hacer zoom</td></tr>
       </table>
-
-      <h3>Controles M&oacute;viles / T&aacute;ctiles</h3>
-      <table>
-        <tr><th>Gesto</th><th>Acci&oacute;n</th></tr>
-        <tr><td>Toque 1 dedo</td><td>Usar herramienta actual (dibujar, seleccionar, colocar)</td></tr>
-        <tr><td>Arrastrar 1 dedo</td><td>Dibujar con herramienta actual o mover elemento seleccionado</td></tr>
-        <tr><td>Arrastrar 2 dedos</td><td>Desplazar el lienzo</td></tr>
-        <tr><td>Pellizcar 2 dedos</td><td>Acercar / alejar zoom</td></tr>
-      </table>
-      <div class="tip"><strong>M&oacute;vil:</strong> En pantallas peque&ntilde;as, las barras laterales se cierran autom&aacute;ticamente al cargar para mantener visible el lienzo.</div>
     </div>
 
     <!-- 17. Properties -->
@@ -1259,33 +1180,21 @@
     </h2>
 
     <div lang="en">
-      <p>When you select an element, the Properties tab in the right sidebar shows all editable parameters. Changes apply immediately.</p>
-
-      <h3>Common Properties</h3>
+      <p>Select something to edit it. With several elements selected, a change applies to all of them, and a field stays blank when their values differ.</p>
       <ul>
-        <li><strong>Position</strong> &mdash; X, Y coordinates in meters</li>
-        <li><strong>Rotation</strong> &mdash; Angle in degrees</li>
-        <li><strong>Color</strong> &mdash; Click the color swatch to open a picker</li>
-        <li><strong>Delete</strong> &mdash; Red button to remove the selected element</li>
+        <li>Lengths accept other units: <code>350cm</code>, <code>3,5</code> or <code>12'6"</code>.</li>
+        <li>Press the up and down arrows inside a field to change it in steps.</li>
+        <li>Locked elements cannot be moved or deleted until you unlock them.</li>
       </ul>
-
-      <h3>Numeric Inputs</h3>
-      <p>Type a value directly or use the up/down arrows. Units are displayed next to each field (m for meters, degrees for angles).</p>
     </div>
 
     <div lang="es">
-      <p>Cuando seleccionas un elemento, la pesta&ntilde;a de Propiedades en la barra lateral derecha muestra todos los par&aacute;metros editables. Los cambios se aplican inmediatamente.</p>
-
-      <h3>Propiedades Comunes</h3>
+      <p>Selecciona algo para editarlo. Con varios elementos, el cambio se aplica a todos, y un campo queda vacío cuando sus valores son distintos.</p>
       <ul>
-        <li><strong>Posici&oacute;n</strong> &mdash; Coordenadas X, Y en metros</li>
-        <li><strong>Rotaci&oacute;n</strong> &mdash; &Aacute;ngulo en grados</li>
-        <li><strong>Color</strong> &mdash; Clic en la muestra de color para abrir el selector</li>
-        <li><strong>Eliminar</strong> &mdash; Bot&oacute;n rojo para eliminar el elemento seleccionado</li>
+        <li>Las medidas aceptan otras unidades: <code>350cm</code>, <code>3,5</code> o <code>12'6"</code>.</li>
+        <li>Pulsa las flechas arriba y abajo dentro de un campo para cambiarlo por pasos.</li>
+        <li>Los elementos bloqueados no se pueden mover ni eliminar hasta desbloquearlos.</li>
       </ul>
-
-      <h3>Entradas Num&eacute;ricas</h3>
-      <p>Escribe un valor directamente o usa las flechas arriba/abajo. Las unidades se muestran junto a cada campo (m para metros, grados para &aacute;ngulos).</p>
     </div>
 
     <!-- 18. Tips -->
@@ -1295,79 +1204,37 @@
     </h2>
 
     <div lang="en">
-      <h3>Efficient Wall Drawing</h3>
-      <div class="tip"><strong>Chain mode:</strong> When drawing walls, hold <span class="kbd">Shift</span> on the second click to immediately start a new wall from that endpoint. This lets you quickly draw entire room perimeters without restarting.</div>
-
-      <h3>Quick Room Creation</h3>
+      <h3>A house from start to finish</h3>
       <ol>
-        <li>Draw 4 walls forming a rectangle (use chain mode)</li>
-        <li>Switch to Room tool (<span class="kbd">R</span>)</li>
-        <li>Click inside the rectangle</li>
-        <li>Name and style the room in Properties</li>
+        <li>Set the units and the floor height in the project settings</li>
+        <li>Draw the outside walls with the <strong>Rectangle</strong> mode, then the partitions</li>
+        <li>Place doors and windows</li>
+        <li><strong>Plan > Find rooms</strong> fills in every enclosed area. Name each one</li>
+        <li>Furnish from the library</li>
+        <li><strong>Plan > Dimension the exterior</strong></li>
+        <li>Export a PDF at 1:50 or 1:100</li>
       </ol>
-
-      <h3>Furnishing a Room</h3>
-      <ol>
-        <li>Switch to Furniture tool (<span class="kbd">F</span>)</li>
-        <li>Open the Library tab and browse categories</li>
-        <li>Click an item, move to position, press <span class="kbd">R</span> to rotate if needed</li>
-        <li>Click to place, repeat for more items</li>
-      </ol>
-
-      <h3>Professional Exports</h3>
-      <div class="tip"><strong>Best practice:</strong> Set your scale first (e.g., 1:100), enable the title block, fill in project name and author, then export as PDF for print-ready architectural drawings.</div>
-
-      <h3>Multi-Floor Workflow</h3>
-      <ol>
-        <li>Complete the ground floor plan</li>
-        <li>Click <strong>+</strong> to add a new floor, or duplicate the ground floor</li>
-        <li>Switch between floors using the tabs</li>
-        <li>Each floor maintains independent elements</li>
-        <li>3D view can show the stacked massing across floors</li>
-      </ol>
-
-      <h3>Using Architectural Lines</h3>
-      <div class="tip"><strong>Site plans:</strong> Use Boundary (Colindancia) lines for property boundaries, Lot Limit lines for lot limits, and Axis (Eje) lines for structural axes. These follow Latin American architectural conventions.</div>
-
-      <div class="warn"><strong>Remember:</strong> Save your project regularly with <span class="kbd">Ctrl</span>+<span class="kbd">S</span>. While auto-save helps, browser storage can be cleared.</div>
+      <h3>Second floor</h3>
+      <p>Add a floor, copy the walls from below, and delete the partitions you do not need.</p>
+      <h3>Site plans</h3>
+      <p>Use boundary lines for neighboring properties, lot limits for the property, and axes for the structure. These follow Latin American conventions.</p>
     </div>
 
     <div lang="es">
-      <h3>Dibujo Eficiente de Muros</h3>
-      <div class="tip"><strong>Modo cadena:</strong> Al dibujar muros, mant&eacute;n <span class="kbd">Shift</span> en el segundo clic para iniciar inmediatamente un nuevo muro desde ese punto. Esto te permite dibujar r&aacute;pidamente per&iacute;metros completos sin reiniciar.</div>
-
-      <h3>Creaci&oacute;n R&aacute;pida de Cuartos</h3>
+      <h3>Una casa de principio a fin</h3>
       <ol>
-        <li>Dibuja 4 muros formando un rect&aacute;ngulo (usa modo cadena)</li>
-        <li>Cambia a la herramienta Cuarto (<span class="kbd">R</span>)</li>
-        <li>Haz clic dentro del rect&aacute;ngulo</li>
-        <li>Nombra y dale estilo al cuarto en Propiedades</li>
+        <li>Elige las unidades y la altura del piso en los ajustes del proyecto</li>
+        <li>Dibuja los muros exteriores con el modo <strong>Rectángulo</strong> y luego los interiores</li>
+        <li>Coloca puertas y ventanas</li>
+        <li><strong>Plano > Detectar cuartos</strong> llena cada área cerrada. Ponle nombre a cada una</li>
+        <li>Amuebla con la biblioteca</li>
+        <li><strong>Plano > Acotar el exterior</strong></li>
+        <li>Exporta un PDF a 1:50 o 1:100</li>
       </ol>
-
-      <h3>Amueblar un Cuarto</h3>
-      <ol>
-        <li>Cambia a la herramienta de Muebles (<span class="kbd">F</span>)</li>
-        <li>Abre la pesta&ntilde;a Biblioteca y explora las categor&iacute;as</li>
-        <li>Haz clic en un elemento, mueve a posici&oacute;n, presiona <span class="kbd">R</span> para rotar si es necesario</li>
-        <li>Clic para colocar, repite para m&aacute;s elementos</li>
-      </ol>
-
-      <h3>Exportaciones Profesionales</h3>
-      <div class="tip"><strong>Mejor pr&aacute;ctica:</strong> Establece tu escala primero (ej., 1:100), activa el cuadro de t&iacute;tulo, llena el nombre del proyecto y autor, luego exporta como PDF para dibujos arquitect&oacute;nicos listos para imprimir.</div>
-
-      <h3>Flujo de Trabajo Multi-Piso</h3>
-      <ol>
-        <li>Completa el plano de planta baja</li>
-        <li>Clic en <strong>+</strong> para agregar un nuevo piso, o duplica la planta baja</li>
-        <li>Cambia entre pisos usando las pesta&ntilde;as</li>
-        <li>Cada piso mantiene elementos independientes</li>
-        <li>La vista 3D puede mostrar la volumetr&iacute;a apilada entre pisos</li>
-      </ol>
-
-      <h3>Usando L&iacute;neas Arquitect&oacute;nicas</h3>
-      <div class="tip"><strong>Planos de sitio:</strong> Usa l&iacute;neas de Colindancia para l&iacute;mites de propiedad, L&iacute;mite de Lote para l&iacute;mites de lote, y Eje para ejes estructurales. Estas siguen las convenciones arquitect&oacute;nicas latinoamericanas.</div>
-
-      <div class="warn"><strong>Recuerda:</strong> Guarda tu proyecto regularmente con <span class="kbd">Ctrl</span>+<span class="kbd">S</span>. Aunque el autoguardado ayuda, el almacenamiento del navegador puede limpiarse.</div>
+      <h3>Segundo piso</h3>
+      <p>Agrega un piso, copia los muros de abajo y borra los interiores que no necesites.</p>
+      <h3>Planos de sitio</h3>
+      <p>Usa colindancias para los predios vecinos, límites de lote para la propiedad y ejes para la estructura. Siguen las convenciones latinoamericanas.</p>
     </div>
 
     <!-- Footer -->

@@ -16,7 +16,8 @@ export type ToolType =
   | 'eraser'
   | 'archline'
   | 'stair'
-  | 'shape';
+  | 'shape'
+  | 'measure';
 
 // ---------------------------------------------------------------------------
 // Tool state -- current phase of the active tool's interaction

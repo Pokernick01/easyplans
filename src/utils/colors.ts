@@ -1,3 +1,5 @@
+import { parseColor } from './css-color';
+
 // ---------------------------------------------------------------------------
 // Wall color palette
 // ---------------------------------------------------------------------------
@@ -93,4 +95,12 @@ export function parseRgbColor(color: string): [number, number, number] {
     return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
   }
   return [200, 200, 200];
+}
+
+/** Room colors are see-through tints. On a solid floor they need the paper behind them mixed in. */
+export function tintOnPaper(color: string, paper = '#faf8f4'): string {
+  const opacity = parseColor(color).alpha;
+  const back = parseRgbColor(paper);
+  const mixed = parseRgbColor(color).map((channel, i) => Math.round(channel * opacity + back[i] * (1 - opacity)));
+  return `rgb(${mixed.join(',')})`;
 }

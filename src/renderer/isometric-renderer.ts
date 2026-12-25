@@ -2,7 +2,7 @@ import { parseRgbColor } from '@/utils/colors';
 import type { IsoFace } from '@/engine/views/isometric';
 import type { Point } from '@/types/geometry';
 import type { FacadeDirection } from '@/types/project.ts';
-import { drawIsometricOrientationOverlay } from '@/renderer/view-renderers/orientation-overlay.ts';
+import { drawPlanOrientationOverlay } from '@/renderer/view-renderers/orientation-overlay.ts';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -295,5 +295,5 @@ export function renderIsometric(
   ctx.restore();
 
   // Orientation compass (north + project front).
-  drawIsometricOrientationOverlay(ctx, canvasWidth, frontDirection, northAngle);
+  drawPlanOrientationOverlay(ctx, canvasWidth, frontDirection, northAngle);
 }

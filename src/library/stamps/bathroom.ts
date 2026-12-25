@@ -112,7 +112,7 @@ export const bathroomStamps: StampDefinition[] = [
   {
     id: 'bathtub',
     name: 'Bathtub',
-    nameEs: 'Banera',
+    nameEs: 'Bañera',
     category: 'bathroom',
     width: 1.7,
     depth: 0.75,
@@ -232,7 +232,7 @@ export const bathroomStamps: StampDefinition[] = [
   {
     id: 'bidet',
     name: 'Bidet',
-    nameEs: 'Bide',
+    nameEs: 'Bidé',
     category: 'bathroom',
     width: 0.4,
     depth: 0.55,

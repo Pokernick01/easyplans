@@ -8,7 +8,7 @@ export const accessoriesStamps: StampDefinition[] = [
   {
     id: 'floor-lamp',
     name: 'Floor Lamp',
-    nameEs: 'Lampara de Pie',
+    nameEs: 'Lámpara de Pie',
     category: 'accessories',
     width: 0.3,
     depth: 0.3,
@@ -44,7 +44,7 @@ export const accessoriesStamps: StampDefinition[] = [
   {
     id: 'table-lamp',
     name: 'Table Lamp',
-    nameEs: 'Lampara de Mesa',
+    nameEs: 'Lámpara de Mesa',
     category: 'accessories',
     width: 0.2,
     depth: 0.2,
@@ -79,7 +79,7 @@ export const accessoriesStamps: StampDefinition[] = [
   {
     id: 'ceiling-lamp',
     name: 'Ceiling Lamp',
-    nameEs: 'Lampara de Techo',
+    nameEs: 'Lámpara de Techo',
     category: 'accessories',
     width: 0.4,
     depth: 0.4,

@@ -130,7 +130,7 @@ export const outdoorStamps: StampDefinition[] = [
   {
     id: 'tree-small',
     name: 'Small Tree',
-    nameEs: 'Arbol Pequeno',
+    nameEs: 'Árbol Pequeño',
     category: 'outdoor',
     width: 2.0,
     depth: 2.0,
@@ -176,7 +176,7 @@ export const outdoorStamps: StampDefinition[] = [
   {
     id: 'tree-large',
     name: 'Large Tree',
-    nameEs: 'Arbol Grande',
+    nameEs: 'Árbol Grande',
     category: 'outdoor',
     width: 4.0,
     depth: 4.0,

@@ -1,8 +1,9 @@
-import { useCallback, useState, useEffect } from 'react';
+import { useId, useState } from 'react';
 
 interface NumberInputProps {
   label: string;
-  value: number;
+  /** Null when a selection has several different values. */
+  value: number | null;
   onChange: (value: number) => void;
   unit?: string;
   min?: number;
@@ -11,65 +12,45 @@ interface NumberInputProps {
   disabled?: boolean;
 }
 
-export function NumberInput({
-  label,
-  value,
-  onChange,
-  unit = 'm',
-  min,
-  max,
-  step = 0.01,
-  disabled = false,
-}: NumberInputProps) {
-  const [localValue, setLocalValue] = useState(value.toString());
+export function NumberInput({ label, value, onChange, unit = '', min, max, step = 0.01, disabled = false }: NumberInputProps) {
+  const inputId = useId();
+  const [draft, setDraft] = useState<string | null>(null);
 
-  useEffect(() => {
-    setLocalValue(value.toString());
-  }, [value]);
-
-  const commit = useCallback(() => {
-    let num = parseFloat(localValue);
-    if (isNaN(num)) {
-      setLocalValue(value.toString());
-      return;
-    }
-    if (min !== undefined) num = Math.max(min, num);
-    if (max !== undefined) num = Math.min(max, num);
-    setLocalValue(num.toString());
-    if (num !== value) {
-      onChange(num);
-    }
-  }, [localValue, value, min, max, onChange]);
+  function commit() {
+    const typed = draft === null || draft.trim() === '' ? NaN : Number(draft.replace(',', '.'));
+    setDraft(null);
+    if (!Number.isFinite(typed)) return;
+    const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, typed));
+    if (next !== value) onChange(next);
+  }
 
   return (
-    <div className="flex items-center justify-between gap-2 py-1">
-      <label
-        className="text-xs shrink-0"
-        style={{ color: '#6b6560' }}
-      >
-        {label}
-      </label>
-      <div className="flex items-center gap-1 shrink-0">
+    <div className="ep-field">
+      <label htmlFor={inputId}>{label}</label>
+      <span className="ep-field-value">
         <input
+          id={inputId}
           type="number"
-          value={localValue}
-          onChange={(e) => setLocalValue(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') commit();
-          }}
-          disabled={disabled}
+          className="ep-input"
+          value={draft ?? (value === null ? '' : Math.round(value * 1000) / 1000)}
+          placeholder={value === null ? '–' : undefined}
           min={min}
           max={max}
           step={step}
-          className="ep-input w-[4.5rem] px-2 py-1 text-xs text-right rounded"
+          disabled={disabled}
+          onFocus={(event) => event.currentTarget.select()}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') commit();
+            else if (event.key === 'Escape' && draft !== null) {
+              event.stopPropagation();
+              setDraft(null);
+            }
+          }}
         />
-        {unit && (
-          <span className="text-xs shrink-0" style={{ color: '#6b6560' }}>
-            {unit}
-          </span>
-        )}
-      </div>
+        <span className="ep-field-unit">{unit}</span>
+      </span>
     </div>
   );
 }

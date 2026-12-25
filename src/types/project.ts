@@ -16,6 +16,13 @@ export type ScaleRatio = string;
 export type PaperSize = 'A4' | 'A3' | 'Letter';
 
 // ---------------------------------------------------------------------------
+// Area measurement
+// ---------------------------------------------------------------------------
+
+/** Room areas run to the inside wall faces ('net') or to the wall centerlines. */
+export type AreaBasis = 'net' | 'centerline';
+
+// ---------------------------------------------------------------------------
 // View mode
 // ---------------------------------------------------------------------------
 
@@ -78,6 +85,8 @@ export interface Project {
   scale: ScaleRatio;
   /** Target paper size for PDF export. */
   paperSize: PaperSize;
+  /** How room areas are measured. Files saved before this existed use centerlines. */
+  areaBasis?: AreaBasis;
   /** Rotation angle for true North in degrees (0 = up, 90 = right). */
   northAngle: number;
   /** Cardinal direction that represents the building's front. */

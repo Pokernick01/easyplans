@@ -1,60 +1,29 @@
-// ---------------------------------------------------------------------------
-// RenderLoop -- requestAnimationFrame loop with dirty-flag batching
-// ---------------------------------------------------------------------------
-
+/** Draws at most once per animation frame, and only when something asked for it. */
 export class RenderLoop {
-  private frameId: number = 0;
-  private renderFn: () => void;
-  private running: boolean = false;
-  private dirty: boolean = false;
+  private frameId = 0;
+  private running = false;
+  private readonly draw: () => void;
 
-  constructor(renderFn: () => void) {
-    this.renderFn = renderFn;
+  constructor(draw: () => void) {
+    this.draw = draw;
   }
 
-  // -----------------------------------------------------------------------
-  // Public API
-  // -----------------------------------------------------------------------
-
-  /** Begin the animation-frame loop. */
   start(): void {
-    if (this.running) return;
     this.running = true;
-    this.dirty = true; // render at least once on start
-    this.tick();
+    this.requestFrame();
   }
 
-  /** Cancel the animation-frame loop. */
   stop(): void {
     this.running = false;
-    if (this.frameId !== 0) {
-      cancelAnimationFrame(this.frameId);
-      this.frameId = 0;
-    }
+    cancelAnimationFrame(this.frameId);
+    this.frameId = 0;
   }
 
-  /**
-   * Mark that a render is needed.
-   *
-   * The actual render will happen on the next animation frame -- multiple
-   * calls between frames are coalesced into a single render.
-   */
   requestFrame(): void {
-    this.dirty = true;
+    if (!this.running || this.frameId) return;
+    this.frameId = requestAnimationFrame(() => {
+      this.frameId = 0;
+      this.draw();
+    });
   }
-
-  // -----------------------------------------------------------------------
-  // Internal
-  // -----------------------------------------------------------------------
-
-  private tick = (): void => {
-    if (!this.running) return;
-
-    if (this.dirty) {
-      this.dirty = false;
-      this.renderFn();
-    }
-
-    this.frameId = requestAnimationFrame(this.tick);
-  };
 }

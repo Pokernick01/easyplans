@@ -1,174 +1,62 @@
-import type { Point } from '@/types/geometry';
-import type { Wall } from '@/types/elements';
-import type { BaseTool } from './base-tool';
+import type { DoorStyle } from '@/types/elements';
+import type { OpeningSpot } from '@/engine/geometry/opening-placement';
+import type { ToolPreview } from './base-tool';
+import { OpeningTool } from './opening-tool';
 import { useProjectStore } from '@/store/project-store';
 import { useUIStore } from '@/store/ui-store';
-import { snapDoorToWall } from '@/engine/geometry/door-placement';
-import { DEFAULT_DOOR_WIDTH, DEFAULT_DOOR_HEIGHT } from '@/utils/constants';
+import { DEFAULT_DOOR_HEIGHT, DEFAULT_DOOR_WIDTH } from '@/utils/constants';
 
-// ---------------------------------------------------------------------------
-// Preview data shape
-// ---------------------------------------------------------------------------
+const WIDTHS: Record<DoorStyle, number> = {
+  single: DEFAULT_DOOR_WIDTH, double: 1.6, sliding: 1.8, pocket: 0.9, folding: 1.6, revolving: 2,
+};
 
-interface DoorPreviewData {
-  wallId: string;
-  position: number; // parametric 0..1
-  width: number;
-  swing: 'left' | 'right';
-}
-
-// ---------------------------------------------------------------------------
-// DoorTool
-// ---------------------------------------------------------------------------
-
-/**
- * Door placement tool.
- *
- * As the user moves the cursor, the tool finds the nearest wall and
- * previews a door snapped to it. Clicking places the door on that wall.
- */
-export class DoorTool implements BaseTool {
+/** Places doors on walls. The leaf opens toward the side the cursor is on. */
+export class DoorTool extends OpeningTool {
   readonly name = 'door';
-  readonly cursor = 'crosshair';
 
-  /** Live preview data (null when no wall is nearby). */
-  private preview: DoorPreviewData | null = null;
+  private flipped = false;
+  private hinge: 'start' | 'end' = 'start';
 
-  // -----------------------------------------------------------------------
-  // Lifecycle
-  // -----------------------------------------------------------------------
-
-  onActivate(): void {
-    this.preview = null;
-    useUIStore.getState().setToolState('placing');
+  onKeyDown(event: KeyboardEvent): boolean {
+    if (event.ctrlKey || event.metaKey) return false;
+    const key = event.key.toLowerCase();
+    if (key === 'f') this.flipped = !this.flipped;
+    else if (key === 'g') this.hinge = this.hinge === 'start' ? 'end' : 'start';
+    else return false;
+    this.refresh();
+    return true;
   }
 
-  onDeactivate(): void {
-    this.preview = null;
+  getPreview(): ToolPreview | null {
+    if (!this.spot) return null;
+    return { type: 'door', wallId: this.spot.wallId, position: this.spot.position, symbol: this.symbol(this.spot) };
   }
 
-  // -----------------------------------------------------------------------
-  // Mouse events
-  // -----------------------------------------------------------------------
+  protected width(): number {
+    return WIDTHS[useUIStore.getState().activeDoorStyle];
+  }
 
-  onMouseDown(_worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
-    if (!this.preview) return;
-
-    const project = useProjectStore.getState();
-    const ui = useUIStore.getState();
-
-    // Find the host wall so we can register the opening
-    const wall = this.findWallById(this.preview.wallId);
-    if (!wall) return;
-
-    const floorIndex = project.project.activeFloorIndex;
-
-    const doorId = project.addDoor({
+  protected place(spot: OpeningSpot, floorIndex: number): void {
+    useProjectStore.getState().addDoor({
+      ...this.symbol(spot),
       floorIndex,
       locked: false,
       visible: true,
-      wallId: wall.id,
-      position: this.preview.position,
-      width: this.preview.width,
+      wallId: spot.wallId,
+      position: spot.position,
       height: DEFAULT_DOOR_HEIGHT,
-      swing: this.preview.swing,
+    });
+  }
+
+  private symbol(spot: OpeningSpot) {
+    const right = (spot.side === 1) !== this.flipped;
+    return {
+      width: this.width(),
+      swing: right ? 'right' as const : 'left' as const,
       flipSide: false,
-      hinge: 'start',
+      hinge: this.hinge,
       openAngle: 90,
       doorStyle: useUIStore.getState().activeDoorStyle,
-    });
-
-    // Register the opening on the wall
-    project.updateElement(floorIndex, wall.id, {
-      openings: [...wall.openings, doorId],
-    });
-
-    ui.markDirty();
-  }
-
-  onMouseMove(worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
-    const walls = this.getActiveFloorWalls();
-
-    if (walls.length === 0) {
-      this.preview = null;
-      return;
-    }
-
-    const snap = snapDoorToWall(worldPos, walls, DEFAULT_DOOR_WIDTH);
-
-    if (snap) {
-      this.preview = {
-        wallId: snap.wallId,
-        position: snap.position,
-        width: DEFAULT_DOOR_WIDTH,
-        swing: 'left',
-      };
-    } else {
-      this.preview = null;
-    }
-  }
-
-  onMouseUp(_worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
-    // Placement is click-only; nothing on mouse-up.
-  }
-
-  // -----------------------------------------------------------------------
-  // Keyboard
-  // -----------------------------------------------------------------------
-
-  onKeyDown(event: KeyboardEvent): void {
-    // F key: flip door swing direction
-    if (event.key === 'f' || event.key === 'F') {
-      if (this.preview) {
-        this.preview = {
-          ...this.preview,
-          swing: this.preview.swing === 'left' ? 'right' : 'left',
-        };
-      }
-    }
-
-    if (event.key === 'Escape') {
-      this.preview = null;
-      useUIStore.getState().setToolState('idle');
-    }
-  }
-
-  // -----------------------------------------------------------------------
-  // Preview
-  // -----------------------------------------------------------------------
-
-  getPreview(): { type: string; data: unknown } | null {
-    if (!this.preview) return null;
-
-    return {
-      type: 'door',
-      data: this.preview,
     };
-  }
-
-  // -----------------------------------------------------------------------
-  // Internal helpers
-  // -----------------------------------------------------------------------
-
-  /** Return all walls on the active floor. */
-  private getActiveFloorWalls(): Wall[] {
-    const project = useProjectStore.getState();
-    const floorIndex = project.project.activeFloorIndex;
-    const floor = project.project.floors[floorIndex];
-    const elements = floor ? Object.values(floor.elements) : [];
-    return elements.filter(
-      (el): el is Wall => el.type === 'wall',
-    );
-  }
-
-  /** Look up a single wall by id. */
-  private findWallById(wallId: string): Wall | undefined {
-    const project = useProjectStore.getState();
-    const floorIndex = project.project.activeFloorIndex;
-    const floor = project.project.floors[floorIndex];
-    const elements = floor ? Object.values(floor.elements) : [];
-    return elements.find(
-      (el): el is Wall => el.type === 'wall' && el.id === wallId,
-    );
   }
 }

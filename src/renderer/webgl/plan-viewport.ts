@@ -184,7 +184,8 @@ export function createPlanViewport(
     let match: THREE.Object3D | undefined;
     if (id) {
       model?.group.traverse((child) => {
-        if (child.userData.elementId === id) match = child;
+        // A wall comes before its corner pieces, so the first match is the wall itself.
+        if (!match && child.userData.elementId === id) match = child;
       });
     }
     if (match && !walker.active) {

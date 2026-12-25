@@ -5,6 +5,7 @@ import { buildPlanModelFromState } from '@/engine/geometry/plan-model';
 import { getStampById } from '@/library';
 import { setViewerCapture } from '@/renderer/viewer-capture';
 import { placeFurnitureStamp, snapStampPosition } from '@/tools/stamp-tool';
+import { redo, undo } from '@/store/history';
 import { useProjectStore } from '@/store/project-store';
 import { useUIStore } from '@/store/ui-store';
 import { useTranslation } from '@/utils/i18n';
@@ -12,6 +13,7 @@ import { createPlanViewport } from '@/renderer/webgl/plan-viewport';
 import type { CameraView, WalkPrompt } from '@/renderer/webgl/plan-viewport';
 import type { FurnitureEditMode } from '@/renderer/webgl/furniture-controls';
 import type { WalkDirection } from '@/renderer/webgl/walk-camera';
+import { Icon } from '@/components/shared/icons';
 import { WalkPad } from './WalkPad';
 
 const movementKeys: Record<string, WalkDirection> = {
@@ -245,9 +247,8 @@ export default function Plan3DViewer() {
     event.preventDefault();
     event.stopPropagation();
     if (viewportRef.current?.cancelFurniture()) return;
-    const history = useProjectStore.temporal.getState();
-    if (key === 'y' || event.shiftKey) history.redo();
-    else history.undo();
+    if (key === 'y' || event.shiftKey) redo();
+    else undo();
   }
 
   function cameraView(view: CameraView) {
@@ -294,7 +295,7 @@ export default function Plan3DViewer() {
         {walking ? (
           <>
             <button type="button" onClick={() => { viewportRef.current?.resetWalk(); canvasRef.current?.focus(); }}>{t('walk.restart')}</button>
-            <button type="button" className="ep-walk-primary" onClick={endWalk}>{t('walk.exit')}</button>
+            <button type="button" className="ep-walk-toggle" onClick={endWalk}><Icon name="close" size={14} />{t('walk.exit')}</button>
           </>
         ) : (
           <>
@@ -305,7 +306,8 @@ export default function Plan3DViewer() {
               viewportRef.current?.cut(!cutaway);
               setCutaway(!cutaway);
             }}>{t('viewer.cutaway')}</button>
-            <button ref={walkToggleRef} type="button" className="ep-walk-primary" disabled={empty && !hasAdjacentStairs} onClick={beginWalk}>{t('walk.enter')}</button>
+            <span className="ep-three-tools-divider" aria-hidden="true" />
+            <button ref={walkToggleRef} type="button" className="ep-walk-toggle" disabled={empty && !hasAdjacentStairs} onClick={beginWalk}><Icon name="walk" size={14} />{t('walk.enter')}</button>
           </>
         )}
       </div>

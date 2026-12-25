@@ -4,7 +4,11 @@ import { temporal } from 'zundo';
 import { generateId } from '@/utils/id.ts';
 import { DEFAULT_FLOOR_HEIGHT } from '@/utils/constants.ts';
 import { t } from '@/utils/i18n.ts';
-import type { Project, Floor, ScaleRatio, FacadeDirection } from '@/types/project.ts';
+import { moveElements, reconcile } from '@/engine/geometry/floor-edits.ts';
+import type { Elements, Patches } from '@/engine/geometry/floor-edits.ts';
+import { syncRooms } from '@/engine/geometry/room-sync.ts';
+import { normalizeProject } from './normalize-project.ts';
+import type { AreaBasis, Project, Floor, PaperSize, ScaleRatio, FacadeDirection } from '@/types/project.ts';
 import type { DisplayUnit } from '@/utils/units.ts';
 import type {
   Wall,
@@ -41,14 +45,26 @@ interface ProjectActions {
   addStair: (stair: Omit<Stair, 'id' | 'type'>) => string;
   addShape: (shape: Omit<Shape, 'id' | 'type'>) => string;
 
+  /** Add ready-made elements (paste, templates). IDs must be new. */
+  insertElements: (floorIndex: number, elements: AnyElement[]) => void;
+
   // --- Element mutation ---
   updateElement: (floorIndex: number, id: string, patch: Partial<AnyElement>) => void;
+  /**
+   * Change several elements at once. During a drag, pass the elements as they
+   * were when it began so every step is computed from the same starting point.
+   */
+  updateElements: (floorIndex: number, patches: Patches, base?: Elements) => void;
   removeElement: (floorIndex: number, id: string) => void;
   removeElements: (floorIndex: number, ids: string[]) => void;
-  moveElement: (floorIndex: number, id: string, dx: number, dy: number) => void;
+  moveElements: (floorIndex: number, ids: string[], dx: number, dy: number) => void;
+  /** Move elements to the front or back of the drawing order. */
+  reorderElements: (floorIndex: number, ids: string[], to: 'front' | 'back') => void;
 
   // --- Project-level ---
   setScale: (scale: ScaleRatio) => void;
+  setPaperSize: (size: PaperSize) => void;
+  setAreaBasis: (basis: AreaBasis) => void;
   setNorthAngle: (angle: number) => void;
   setFrontDirection: (dir: FacadeDirection) => void;
   setDisplayUnit: (unit: DisplayUnit) => void;
@@ -57,6 +73,7 @@ interface ProjectActions {
   duplicateFloor: (index: number) => void;
   removeFloor: (index: number) => void;
   renameFloor: (index: number, name: string) => void;
+  setFloorHeight: (index: number, height: number) => void;
   setFloorMaterial: (index: number, material: FloorMaterial | undefined) => void;
   setActiveFloor: (index: number) => void;
   loadProject: (data: Project) => void;
@@ -69,7 +86,7 @@ interface ProjectActions {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function createDefaultProject(name = 'Untitled Project'): Project {
+function createDefaultProject(name = t('project.untitled')): Project {
   const now = new Date().toISOString();
   return {
     id: generateId(),
@@ -81,6 +98,7 @@ function createDefaultProject(name = 'Untitled Project'): Project {
     displayUnit: 'm' as DisplayUnit,
     scale: '1:100',
     paperSize: 'A4',
+    areaBasis: 'net',
     northAngle: 0,
     frontDirection: 'north',
     floors: [
@@ -96,17 +114,54 @@ function createDefaultProject(name = 'Untitled Project'): Project {
   };
 }
 
-/** Return a shallow copy of the floors array with one floor's elements updated. */
-function updateFloorElements(
-  floors: Floor[],
+/** Apply an edit to one floor and restore the links between its elements. */
+function editFloor(
+  project: Project,
   floorIndex: number,
-  updater: (elements: Record<string, AnyElement>) => Record<string, AnyElement>,
-): Floor[] {
-  return floors.map((floor, i) =>
-    i === floorIndex
-      ? { ...floor, elements: updater(floor.elements) }
-      : floor,
-  );
+  edit: (elements: Elements) => Elements,
+  base?: Elements,
+): Project {
+  const floor = project.floors[floorIndex];
+  if (!floor) return project;
+  const from = base ?? floor.elements;
+  const edited = edit(from);
+  if (edited === floor.elements) return project;
+  const elements = reconcile(from, edited, project.areaBasis ?? 'centerline');
+  return touch({
+    ...project,
+    floors: project.floors.map((item, i) => (i === floorIndex ? { ...item, elements } : item)),
+  });
+}
+
+function applyPatches(elements: Elements, patches: Patches): Elements {
+  let next = elements;
+  for (const [id, patch] of Object.entries(patches)) {
+    const el = elements[id];
+    if (!el) continue;
+    if (next === elements) next = { ...elements };
+    next[id] = { ...el, ...patch, id, type: el.type } as AnyElement;
+  }
+  return next;
+}
+
+/** Give every element the index of the floor it is stored on. */
+function withFloorIndex(floors: Floor[]): Floor[] {
+  return floors.map((floor, index) => {
+    if (Object.values(floor.elements).every((el) => el.floorIndex === index)) return floor;
+    return {
+      ...floor,
+      elements: Object.fromEntries(Object.entries(floor.elements).map(([id, el]) => [id, { ...el, floorIndex: index }])),
+    };
+  });
+}
+
+/** Switching floors or restamping the time is navigation, not an edit. */
+function sameDocument(a: Project, b: Project): boolean {
+  if (a === b) return true;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Project>;
+  keys.delete('activeFloorIndex');
+  keys.delete('updatedAt');
+  return [...keys].every((key) => a[key] === b[key]);
 }
 
 /** Stamp the updatedAt field with current time. */
@@ -114,13 +169,39 @@ function touch(project: Project): Project {
   return { ...project, updatedAt: new Date().toISOString() };
 }
 
+/** Copy elements with fresh ids, keeping the links between the copies. */
+export function cloneElements(elements: AnyElement[]): AnyElement[] {
+  const ids = new Map(elements.map((el) => [el.id, generateId()]));
+  return elements.map((el) => {
+    const copy = { ...structuredClone(el), id: ids.get(el.id)! };
+    if (copy.type === 'door' || copy.type === 'window') copy.wallId = ids.get(copy.wallId) ?? copy.wallId;
+    else if (copy.type === 'wall') copy.openings = copy.openings.flatMap((id) => ids.get(id) ?? []);
+    else if (copy.type === 'room') copy.wallIds = copy.wallIds.map((id) => ids.get(id) ?? id);
+    return copy;
+  });
+}
+
+let lastEdit: { key: string; time: number; project: Project | null } = { key: '', time: 0, project: null };
+
 // ---------------------------------------------------------------------------
 // Store
 // ---------------------------------------------------------------------------
 
 export const useProjectStore = create<ProjectState & ProjectActions>()(
   temporal(
-    (set, get) => ({
+    (set, get) => {
+      const edit = (floorIndex: number, change: (elements: Elements) => Elements, base?: Elements) =>
+        set((state) => {
+          const project = editFloor(state.project, floorIndex, change, base);
+          return project === state.project ? state : { project };
+        });
+      const add = (element: { type: AnyElement['type']; floorIndex: number }): string => {
+        const id = generateId();
+        edit(element.floorIndex, (elements) => ({ ...elements, [id]: { ...element, id } as AnyElement }));
+        return id;
+      };
+
+      return {
       // ---- Initial state ----
       project: createDefaultProject(),
 
@@ -128,305 +209,61 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
       // Element creation
       // ----------------------------------------------------------------
 
-      addWall: (wall) => {
-        const id = generateId();
-        set((state) => ({
-          project: touch({
-            ...state.project,
-            floors: updateFloorElements(
-              state.project.floors,
-              wall.floorIndex,
-              (els) => ({ ...els, [id]: { ...wall, id, type: 'wall' as const } }),
-            ),
-          }),
-        }));
-        return id;
-      },
+      addWall: (element) => add({ ...element, type: 'wall' }),
+      addDoor: (element) => add({ ...element, type: 'door' }),
+      addWindow: (element) => add({ ...element, type: 'window' }),
+      addRoom: (element) => add({ ...element, type: 'room' }),
+      addFurniture: (element) => add({ ...element, type: 'furniture' }),
+      addText: (element) => add({ ...element, type: 'text' }),
+      addDimension: (element) => add({ ...element, type: 'dimension' }),
+      addArchLine: (element) => add({ ...element, type: 'archline' }),
+      addStair: (element) => add({ ...element, type: 'stair' }),
+      addShape: (element) => add({ ...element, type: 'shape' }),
 
-      addDoor: (door) => {
-        const id = generateId();
-        set((state) => ({
-          project: touch({
-            ...state.project,
-            floors: updateFloorElements(
-              state.project.floors,
-              door.floorIndex,
-              (els) => ({ ...els, [id]: { ...door, id, type: 'door' as const } }),
-            ),
-          }),
-        }));
-        return id;
-      },
-
-      addWindow: (win) => {
-        const id = generateId();
-        set((state) => ({
-          project: touch({
-            ...state.project,
-            floors: updateFloorElements(
-              state.project.floors,
-              win.floorIndex,
-              (els) => ({ ...els, [id]: { ...win, id, type: 'window' as const } }),
-            ),
-          }),
-        }));
-        return id;
-      },
-
-      addRoom: (room) => {
-        const id = generateId();
-        set((state) => ({
-          project: touch({
-            ...state.project,
-            floors: updateFloorElements(
-              state.project.floors,
-              room.floorIndex,
-              (els) => ({ ...els, [id]: { ...room, id, type: 'room' as const } }),
-            ),
-          }),
-        }));
-        return id;
-      },
-
-      addFurniture: (item) => {
-        const id = generateId();
-        set((state) => ({
-          project: touch({
-            ...state.project,
-            floors: updateFloorElements(
-              state.project.floors,
-              item.floorIndex,
-              (els) => ({
-                ...els,
-                [id]: { ...item, id, type: 'furniture' as const },
-              }),
-            ),
-          }),
-        }));
-        return id;
-      },
-
-      addText: (label) => {
-        const id = generateId();
-        set((state) => ({
-          project: touch({
-            ...state.project,
-            floors: updateFloorElements(
-              state.project.floors,
-              label.floorIndex,
-              (els) => ({ ...els, [id]: { ...label, id, type: 'text' as const } }),
-            ),
-          }),
-        }));
-        return id;
-      },
-
-      addDimension: (dim) => {
-        const id = generateId();
-        set((state) => ({
-          project: touch({
-            ...state.project,
-            floors: updateFloorElements(
-              state.project.floors,
-              dim.floorIndex,
-              (els) => ({
-                ...els,
-                [id]: { ...dim, id, type: 'dimension' as const },
-              }),
-            ),
-          }),
-        }));
-        return id;
-      },
-
-      addArchLine: (line) => {
-        const id = generateId();
-        set((state) => ({
-          project: touch({
-            ...state.project,
-            floors: updateFloorElements(
-              state.project.floors,
-              line.floorIndex,
-              (els) => ({
-                ...els,
-                [id]: { ...line, id, type: 'archline' as const },
-              }),
-            ),
-          }),
-        }));
-        return id;
-      },
-
-      addStair: (stair) => {
-        const id = generateId();
-        set((state) => ({
-          project: touch({
-            ...state.project,
-            floors: updateFloorElements(
-              state.project.floors,
-              stair.floorIndex,
-              (els) => ({
-                ...els,
-                [id]: { ...stair, id, type: 'stair' as const },
-              }),
-            ),
-          }),
-        }));
-        return id;
-      },
-
-      addShape: (shape) => {
-        const id = generateId();
-        set((state) => ({
-          project: touch({
-            ...state.project,
-            floors: updateFloorElements(
-              state.project.floors,
-              shape.floorIndex,
-              (els) => ({
-                ...els,
-                [id]: { ...shape, id, type: 'shape' as const },
-              }),
-            ),
-          }),
-        }));
-        return id;
-      },
+      insertElements: (floorIndex, elements) => edit(floorIndex, (current) => ({
+        ...current,
+        ...Object.fromEntries(elements.map((el) => [el.id, { ...el, floorIndex }])),
+      })),
 
       // ----------------------------------------------------------------
       // Element mutation
       // ----------------------------------------------------------------
 
       updateElement: (floorIndex, id, patch) => {
-        set((state) => ({
-          project: touch({
-            ...state.project,
-            floors: updateFloorElements(
-              state.project.floors,
-              floorIndex,
-              (els) => {
-                const existing = els[id];
-                if (!existing) return els;
-                return { ...els, [id]: { ...existing, ...patch, id, type: existing.type } as AnyElement };
-              },
-            ),
-          }),
-        }));
+        // Typing in a field writes on every keystroke; keep that as one undo step.
+        const key = `${id}:${Object.keys(patch).sort().join()}`;
+        const now = Date.now();
+        const history = useProjectStore.temporal.getState();
+        const merge = history.isTracking && key === lastEdit.key && now - lastEdit.time < 800 &&
+          get().project === lastEdit.project;
+        if (merge) history.pause();
+        edit(floorIndex, (elements) => applyPatches(elements, { [id]: patch }));
+        if (merge) history.resume();
+        lastEdit = { key, time: now, project: get().project };
       },
 
-      removeElement: (floorIndex, id) => {
-        set((state) => ({
-          project: touch({
-            ...state.project,
-            floors: updateFloorElements(
-              state.project.floors,
-              floorIndex,
-              (els) => {
-                const { [id]: _, ...rest } = els;
-                return rest;
-              },
-            ),
-          }),
-        }));
-      },
+      updateElements: (floorIndex, patches, base) =>
+        edit(floorIndex, (elements) => applyPatches(elements, patches), base),
 
-      removeElements: (floorIndex, ids) => {
-        set((state) => ({
-          project: touch({
-            ...state.project,
-            floors: updateFloorElements(
-              state.project.floors,
-              floorIndex,
-              (els) => {
-                const toRemove = new Set(ids);
-                const next: Record<string, AnyElement> = {};
-                for (const [key, value] of Object.entries(els)) {
-                  if (!toRemove.has(key)) {
-                    next[key] = value;
-                  }
-                }
-                return next;
-              },
-            ),
-          }),
-        }));
-      },
+      removeElement: (floorIndex, id) => get().removeElements(floorIndex, [id]),
 
-      moveElement: (floorIndex, id, dx, dy) => {
-        set((state) => ({
-          project: touch({
-            ...state.project,
-            floors: updateFloorElements(
-              state.project.floors,
-              floorIndex,
-              (els) => {
-                const el = els[id];
-                if (!el) return els;
+      removeElements: (floorIndex, ids) => edit(floorIndex, (elements) => {
+        const gone = new Set(ids.filter((id) => elements[id]));
+        if (!gone.size) return elements;
+        return Object.fromEntries(Object.entries(elements).filter(([id]) => !gone.has(id)));
+      }),
 
-                let moved: AnyElement;
-                switch (el.type) {
-                  case 'wall':
-                  case 'dimension':
-                  case 'archline':
-                    moved = {
-                      ...el,
-                      start: { x: el.start.x + dx, y: el.start.y + dy },
-                      end: { x: el.end.x + dx, y: el.end.y + dy },
-                    };
-                    break;
-                  case 'furniture':
-                  case 'text':
-                  case 'stair':
-                  case 'shape':
-                    moved = {
-                      ...el,
-                      position: {
-                        x: el.position.x + dx,
-                        y: el.position.y + dy,
-                      },
-                    };
-                    break;
-                  case 'room':
-                    moved = {
-                      ...el,
-                      polygon: el.polygon.map((p) => ({
-                        x: p.x + dx,
-                        y: p.y + dy,
-                      })),
-                    };
-                    break;
-                  case 'door':
-                  case 'window': {
-                    // Move door/window along its wall by converting world delta to parametric shift
-                    const parentWall = els[el.wallId];
-                    if (parentWall && parentWall.type === 'wall') {
-                      const wallDx = parentWall.end.x - parentWall.start.x;
-                      const wallDy = parentWall.end.y - parentWall.start.y;
-                      const wallLenSq = wallDx * wallDx + wallDy * wallDy;
-                      if (wallLenSq > 0) {
-                        // Project the drag delta onto the wall direction
-                        const dot = dx * wallDx + dy * wallDy;
-                        const dParam = dot / wallLenSq;
-                        const newPos = Math.max(0, Math.min(1, el.position + dParam));
-                        moved = { ...el, position: newPos };
-                      } else {
-                        moved = el;
-                      }
-                    } else {
-                      moved = el;
-                    }
-                    break;
-                  }
-                  default:
-                    moved = el;
-                }
+      moveElements: (floorIndex, ids, dx, dy) => edit(floorIndex, (elements) =>
+        applyPatches(elements, moveElements(elements, ids, { x: dx, y: dy }))),
 
-                return { ...els, [id]: moved };
-              },
-            ),
-          }),
-        }));
-      },
+      reorderElements: (floorIndex, ids, to) => edit(floorIndex, (elements) => {
+        const chosen = new Set(ids);
+        const entries = Object.entries(elements);
+        const picked = entries.filter(([id]) => chosen.has(id));
+        if (!picked.length) return elements;
+        const rest = entries.filter(([id]) => !chosen.has(id));
+        return Object.fromEntries(to === 'front' ? [...rest, ...picked] : [...picked, ...rest]);
+      }),
 
       // ----------------------------------------------------------------
       // Project-level actions
@@ -435,6 +272,20 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
       setScale: (scale) => {
         set((state) => ({
           project: touch({ ...state.project, scale }),
+        }));
+      },
+
+      setPaperSize: (paperSize) => {
+        set((state) => ({ project: touch({ ...state.project, paperSize }) }));
+      },
+
+      setAreaBasis: (areaBasis) => {
+        set((state) => ({
+          project: touch({
+            ...state.project,
+            areaBasis,
+            floors: state.project.floors.map((floor) => ({ ...floor, elements: syncRooms(floor.elements, areaBasis) })),
+          }),
         }));
       },
 
@@ -487,53 +338,24 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
           if (index < 0 || index >= state.project.floors.length) return state;
           const source = state.project.floors[index];
 
-          // Build old-id → new-id mapping
-          const idMap = new Map<string, string>();
-          for (const oldId of Object.keys(source.elements)) {
-            idMap.set(oldId, generateId());
-          }
-
-          // Deep-clone elements with new IDs and remapped references
-          const newElements: Record<string, AnyElement> = {};
-          for (const [oldId, el] of Object.entries(source.elements)) {
-            const newId = idMap.get(oldId)!;
-            const cloned = { ...el, id: newId } as AnyElement;
-
-            // Remap wall references on doors, windows, rooms
-            if (cloned.type === 'door' || cloned.type === 'window') {
-              const mapped = idMap.get(cloned.wallId);
-              if (mapped) (cloned as { wallId: string }).wallId = mapped;
-            } else if (cloned.type === 'room') {
-              (cloned as { wallIds: string[] }).wallIds = cloned.wallIds.map(
-                (wid) => idMap.get(wid) ?? wid,
-              );
-              // Deep-copy polygon array
-              (cloned as { polygon: { x: number; y: number }[] }).polygon = cloned.polygon.map(
-                (p) => ({ ...p }),
-              );
-            } else if (cloned.type === 'wall') {
-              // Deep-copy start/end points
-              (cloned as { start: { x: number; y: number } }).start = { ...cloned.start };
-              (cloned as { end: { x: number; y: number } }).end = { ...cloned.end };
-            }
-
-            newElements[newId] = cloned;
-          }
+          const newElements = Object.fromEntries(
+            cloneElements(Object.values(source.elements)).map((el) => [el.id, el]),
+          );
 
           const newFloor: Floor = {
             id: generateId(),
-            name: `${source.name} (copy)`,
+            name: `${source.name} (${t('floor.copy')})`,
             level: state.project.floors.length,
             height: source.height,
             material: source.material,
             elements: newElements,
           };
 
-          const newFloors = [
+          const newFloors = withFloorIndex([
             ...state.project.floors.slice(0, index + 1),
             newFloor,
             ...state.project.floors.slice(index + 1),
-          ];
+          ]);
 
           return {
             project: touch({
@@ -551,12 +373,10 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
           if (state.project.floors.length <= 1) return state;
           if (index < 0 || index >= state.project.floors.length) return state;
 
-          const newFloors = state.project.floors.filter((_, i) => i !== index);
-          // If the active floor was removed or is now out of bounds, adjust
-          let newActiveIndex = state.project.activeFloorIndex;
-          if (newActiveIndex >= newFloors.length) {
-            newActiveIndex = newFloors.length - 1;
-          }
+          const newFloors = withFloorIndex(state.project.floors.filter((_, i) => i !== index));
+          // Stay on the same floor when one below it goes away.
+          const active = state.project.activeFloorIndex;
+          const newActiveIndex = Math.min(active > index ? active - 1 : active, newFloors.length - 1);
 
           return {
             project: touch({
@@ -565,6 +385,15 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
               activeFloorIndex: newActiveIndex,
             }),
           };
+        });
+      },
+
+      setFloorHeight: (index, height) => {
+        set((state) => {
+          const floor = state.project.floors[index];
+          if (!floor || floor.height === height || !(height > 0)) return state;
+          const floors = state.project.floors.map((item, i) => i === index ? { ...item, height } : item);
+          return { project: touch({ ...state.project, floors }) };
         });
       },
 
@@ -594,7 +423,7 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
 
       setActiveFloor: (index) => {
         set((state) => {
-          if (index < 0 || index >= state.project.floors.length) return state;
+          if (index < 0 || index >= state.project.floors.length || index === state.project.activeFloorIndex) return state;
           return {
             project: { ...state.project, activeFloorIndex: index },
           };
@@ -602,32 +431,8 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
       },
 
       loadProject: (data) => {
-        // Backward-compat: ensure walls have fillPattern (added in v1.1)
-        for (const floor of data.floors) {
-          for (const el of Object.values(floor.elements)) {
-            if (el.type === 'wall') {
-              const wall = el as Wall;
-              if (!wall.fillPattern) {
-                wall.fillPattern = 'solid';
-              }
-            }
-          }
-        }
-        // Backward-compat: default displayUnit for old projects
-        if (!data.displayUnit) {
-          (data as Project).displayUnit = 'm';
-        }
-        // Backward-compat: default northAngle for old projects
-        if (typeof data.northAngle !== 'number' || Number.isNaN(data.northAngle)) {
-          (data as Project).northAngle = 0;
-        } else {
-          (data as Project).northAngle = ((data.northAngle % 360) + 360) % 360;
-        }
-        // Backward-compat: default frontDirection for old projects
-        if (!data.frontDirection) {
-          (data as Project).frontDirection = 'north';
-        }
-        set({ project: data });
+        set({ project: normalizeProject(data) });
+        useProjectStore.temporal.getState().clear();
       },
 
       getProjectJSON: () => {
@@ -636,6 +441,7 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
 
       newProject: (name) => {
         set({ project: createDefaultProject(name) });
+        useProjectStore.temporal.getState().clear();
       },
 
       clearCanvas: () => {
@@ -649,10 +455,12 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
           }),
         }));
       },
-    }),
+      };
+    },
     {
       limit: 100,
       partialize: (state) => ({ project: state.project }),
+      equality: (past, current) => sameDocument(past.project, current.project),
     },
   ),
 );

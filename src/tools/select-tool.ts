@@ -1,813 +1,502 @@
-import type { Point } from '@/types/geometry';
-import type { BaseTool } from './base-tool';
-import type { Wall, Door, Window, FurnitureItem, TextLabel, DimensionLine, ArchLine, Stair, Shape, AnyElement } from '@/types/elements';
+import type { Line, Point, Rect } from '@/types/geometry';
+import type { AnyElement, Wall } from '@/types/elements';
+import { BaseTool } from './base-tool';
+import type { Readout, ReadoutField, ToolPreview } from './base-tool';
+import { activeFloor, pixels, pixelsPerMeter, snapCursor, snapStep } from './tool-context';
+import { dragHandle, findHandle, getHandles, handleCursor } from './handles';
+import type { Handle } from './handles';
+import { lineAngle } from './typed-line';
+import { withFloorBelow } from '@/store/floor-below';
 import { useProjectStore } from '@/store/project-store';
 import { useUIStore } from '@/store/ui-store';
-import { distance } from '@/engine/math/vector';
-import { nearestPointOnSegment } from '@/engine/math/line';
+import { beginChange, cancelChange, commitChange } from '@/store/history';
+import type { Elements, Patches } from '@/engine/geometry/floor-edits';
+import { isOpening, moveElements } from '@/engine/geometry/floor-edits';
+import {
+  getElementBounds, getElementBox, inRect, openingCenter, pickElements, unionRects,
+} from '@/engine/geometry/element-geometry';
+import { findOpeningSpot, openingGaps, slideOpening } from '@/engine/geometry/opening-placement';
+import { alignRect, snapBoxToWalls } from '@/engine/snapping/object-snap';
+import { roundTo } from '@/engine/snapping/grid';
+import * as vec from '@/engine/math/vector';
+import { nearestPointOnSegment, segmentLength } from '@/engine/math/line';
+import { formatInUnit } from '@/utils/units';
+import { t } from '@/utils/i18n';
+import { duplicateElements, flipSelection, rotateSelection } from '@/commands/edit';
 
-// ---------------------------------------------------------------------------
-// Internal types
-// ---------------------------------------------------------------------------
+const DRAG_START_PIXELS = 4;
+const HANDLE_REACH = 9;
 
-type SelectPhase = 'IDLE' | 'MAYBE_DRAGGING' | 'DRAGGING' | 'BOX_SELECTING' | 'RESIZING';
+type Phase =
+  | { kind: 'idle' }
+  /** Pressed, but not moved far enough to be a drag. */
+  | { kind: 'pressed'; hit: AnyElement | null; wasSelected: boolean }
+  | { kind: 'moving'; base: Elements; ids: string[]; delta: Point }
+  | { kind: 'grip'; base: Elements; id: string; handle: Handle; point: Point }
+  | { kind: 'marquee' };
 
-/** Which corner/edge of the bounding box is being dragged. */
-type ResizeHandle =
-  | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
-  | 'top' | 'bottom' | 'left' | 'right';
-
-// Hit-testing constants (world-space meters)
-const HIT_THRESHOLD = 0.15;  // Extra tolerance around element edges
-const DRAG_THRESHOLD_PX = 3; // Pixel distance before a click becomes a drag
-const HANDLE_SIZE = 0.12;    // World-space size of a resize handle
-
-// ---------------------------------------------------------------------------
-// SelectTool
-// ---------------------------------------------------------------------------
-
-/**
- * Selection and move tool.
- *
- * State machine:
- *   IDLE
- *     -> click on resize handle       = RESIZING
- *     -> click on element             = select it, enter MAYBE_DRAGGING
- *     -> click on empty space         = clear selection
- *     -> click on empty + drag        = BOX_SELECTING
- *   MAYBE_DRAGGING
- *     -> mouse move > threshold       = DRAGGING
- *     -> mouseUp (within threshold)   = stay selected, back to IDLE
- *   DRAGGING
- *     -> mouseUp                      = commit move, back to IDLE
- *   BOX_SELECTING
- *     -> mouseUp                      = select elements inside box, back to IDLE
- *   RESIZING
- *     -> mouseUp                      = commit resize, back to IDLE
- */
-export class SelectTool implements BaseTool {
+/** Selects, moves and reshapes elements. */
+export class SelectTool extends BaseTool {
   readonly name = 'select';
-  readonly cursor = 'default';
 
-  private phase: SelectPhase = 'IDLE';
+  private phase: Phase = { kind: 'idle' };
+  private downWorld: Point = { x: 0, y: 0 };
+  private downScreen: Point = { x: 0, y: 0 };
+  private world: Point = { x: 0, y: 0 };
+  /** Alt was held at mouse down, asking for a copy. */
+  private copying = false;
+  private hoverCursor = 'default';
+  private lastClick: Point | null = null;
 
-  /** World position where the current mouse-down started. */
-  private mouseDownWorld: Point = { x: 0, y: 0 };
-  /** Screen position where the current mouse-down started. */
-  private mouseDownScreen: Point = { x: 0, y: 0 };
-
-  /** Accumulated drag delta in world coordinates. */
-  private dragDelta: Point = { x: 0, y: 0 };
-
-  /** Current mouse position in world coordinates (for box-select preview). */
-  private currentWorld: Point = { x: 0, y: 0 };
-
-  /** ID of the element that was hit on mouse-down (if any). */
-  private hitElementId: string | null = null;
-
-  /** Last click position for cycle-through selection. */
-  private lastClickWorld: Point = { x: 0, y: 0 };
-  /** Index of last selected element in overlapping set for cycling. */
-  private cycleIndex: number = 0;
-
-  /** Active resize handle being dragged. */
-  private resizeHandle: ResizeHandle | null = null;
-  /** Element ID being resized. */
-  private resizeElementId: string | null = null;
-  /** Original stair state before resize starts. */
-  private resizeOriginal: { position: Point; width: number; length: number } | null = null;
-
-  // -----------------------------------------------------------------------
-  // Lifecycle
-  // -----------------------------------------------------------------------
-
-  onActivate(): void {
-    this.phase = 'IDLE';
-    useUIStore.getState().setToolState('idle');
+  getCursor(): string {
+    if (this.phase.kind === 'moving') return this.copying ? 'copy' : 'move';
+    if (this.phase.kind === 'grip') return this.phase.handle.kind === 'rotate' ? 'grabbing' : handleCursor(this.phase.handle);
+    return this.hoverCursor;
   }
 
-  onDeactivate(): void {
-    this.phase = 'IDLE';
-  }
-
-  // -----------------------------------------------------------------------
-  // Mouse events
-  // -----------------------------------------------------------------------
-
-  onMouseDown(worldPos: Point, screenPos: Point, event: MouseEvent): void {
+  onMouseDown(world: Point, screen: Point, event: MouseEvent): void {
     const ui = useUIStore.getState();
+    this.downWorld = this.world = world;
+    this.downScreen = screen;
+    this.copying = event.altKey;
 
-    this.mouseDownWorld = { ...worldPos };
-    this.mouseDownScreen = { ...screenPos };
-    this.currentWorld = { ...worldPos };
-    this.dragDelta = { x: 0, y: 0 };
-
-    // First, check if clicking on a resize handle of a selected stair.
-    // If clicking inside the stair body, always prefer drag over resize.
-    // Resize only triggers when clicking directly on the small handle squares.
-    if (ui.selectedIds.length === 1) {
-      const insideBody = this.isInsideStairBounds(worldPos, ui.selectedIds[0]);
-      const handleHit = this.hitTestResizeHandles(worldPos, ui.selectedIds[0]);
-      if (handleHit && !insideBody) {
-        this.phase = 'RESIZING';
-        this.resizeHandle = handleHit.handle;
-        this.resizeElementId = ui.selectedIds[0];
-        // Store original stair state
-        const project = useProjectStore.getState();
-        const floorIndex = project.project.activeFloorIndex;
-        const floor = project.project.floors[floorIndex];
-        const el = floor?.elements[ui.selectedIds[0]];
-        if (el && el.type === 'stair') {
-          this.resizeOriginal = {
-            position: { ...el.position },
-            width: el.width,
-            length: el.length,
-          };
-        }
-        ui.setToolState('dragging');
-        return;
-      }
-    }
-
-    // Hit-test all visible elements on the active floor
-    const hitId = this.hitTest(worldPos);
-    this.hitElementId = hitId;
-
-    if (hitId) {
-      // Shift+click toggles membership
-      if (event.shiftKey) {
-        const alreadySelected = ui.selectedIds.includes(hitId);
-        if (alreadySelected) {
-          // Remove from selection (re-select without this id)
-          const remaining = ui.selectedIds.filter((id) => id !== hitId);
-          ui.select(remaining);
-        } else {
-          ui.addToSelection(hitId);
-        }
-      } else if (!ui.selectedIds.includes(hitId)) {
-        // Click on an unselected element -> make it the sole selection
-        ui.clearSelection();
-        ui.select([hitId]);
-      }
-      // If already selected without shift, keep selection (allows dragging)
-
-      this.phase = 'MAYBE_DRAGGING';
-      ui.setToolState('idle');
-    } else {
-      // Clicked on empty space
-      if (!event.shiftKey) {
-        ui.clearSelection();
-      }
-      this.phase = 'BOX_SELECTING';
-      ui.setToolState('selecting');
-    }
-  }
-
-  onMouseMove(worldPos: Point, screenPos: Point, _event: MouseEvent): void {
-    const ui = useUIStore.getState();
-    this.currentWorld = { ...worldPos };
-
-    if (this.phase === 'RESIZING') {
-      // Live-resize the stair
-      this.applyResize(worldPos, false);
+    const grip = this.gripAt(world);
+    if (grip) {
+      this.phase = { kind: 'grip', base: activeFloor().elements, id: grip.id, handle: grip.handle, point: grip.handle.point };
+      beginChange();
       return;
     }
 
-    if (this.phase === 'MAYBE_DRAGGING') {
-      const dx = screenPos.x - this.mouseDownScreen.x;
-      const dy = screenPos.y - this.mouseDownScreen.y;
-      const screenDist = Math.sqrt(dx * dx + dy * dy);
-
-      if (screenDist > DRAG_THRESHOLD_PX) {
-        this.phase = 'DRAGGING';
-        ui.setToolState('dragging');
-      }
+    const hit = this.pick(world);
+    const wasSelected = hit !== null && ui.selectedIds.includes(hit.id);
+    this.phase = { kind: 'pressed', hit, wasSelected };
+    if (!hit || isBackground(hit)) return;
+    if (event.shiftKey) {
+      if (!wasSelected) ui.addToSelection(hit.id);
+    } else if (!wasSelected) {
+      ui.select([hit.id]);
     }
-
-    if (this.phase === 'DRAGGING') {
-      this.dragDelta = {
-        x: worldPos.x - this.mouseDownWorld.x,
-        y: worldPos.y - this.mouseDownWorld.y,
-      };
-    }
-
-    // BOX_SELECTING: currentWorld is already updated for the preview.
   }
 
-  onMouseUp(worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
-    const ui = useUIStore.getState();
-    const project = useProjectStore.getState();
-
-    if (this.phase === 'RESIZING') {
-      this.applyResize(worldPos, true);
-      this.resizeHandle = null;
-      this.resizeElementId = null;
-      this.resizeOriginal = null;
-      ui.markDirty();
-      this.phase = 'IDLE';
-      ui.setToolState('idle');
+  onMouseMove(world: Point, screen: Point, event: MouseEvent): void {
+    this.world = world;
+    if (this.phase.kind === 'idle') {
+      this.hover(world);
       return;
     }
-
-    if (this.phase === 'DRAGGING') {
-      // Commit move for every selected element
-      const finalDelta = {
-        x: worldPos.x - this.mouseDownWorld.x,
-        y: worldPos.y - this.mouseDownWorld.y,
-      };
-      const floorIndex = project.project.activeFloorIndex;
-      for (const id of ui.selectedIds) {
-        project.moveElement(floorIndex, id, finalDelta.x, finalDelta.y);
-      }
-      ui.markDirty();
+    if (this.phase.kind === 'pressed') {
+      if (vec.distance(screen, this.downScreen) < DRAG_START_PIXELS) return;
+      this.startDrag();
     }
-
-    if (this.phase === 'BOX_SELECTING') {
-      // Determine box bounds
-      const minX = Math.min(this.mouseDownWorld.x, worldPos.x);
-      const maxX = Math.max(this.mouseDownWorld.x, worldPos.x);
-      const minY = Math.min(this.mouseDownWorld.y, worldPos.y);
-      const maxY = Math.max(this.mouseDownWorld.y, worldPos.y);
-
-      // Select every visible element whose center/key-point falls inside the box
-      const elements = this.getActiveFloorElements();
-      const boxSelectedIds: string[] = [];
-      for (const el of elements) {
-        const center = this.getElementCenter(el);
-        if (
-          center &&
-          center.x >= minX &&
-          center.x <= maxX &&
-          center.y >= minY &&
-          center.y <= maxY
-        ) {
-          boxSelectedIds.push(el.id);
-        }
-      }
-      if (boxSelectedIds.length > 0) {
-        ui.select(boxSelectedIds);
-      }
-    }
-
-    // Return to idle
-    this.phase = 'IDLE';
-    this.dragDelta = { x: 0, y: 0 };
-    ui.setToolState('idle');
+    if (this.phase.kind === 'moving') this.move(world, event);
+    else if (this.phase.kind === 'grip') this.reshape(world, event);
   }
 
-  // -----------------------------------------------------------------------
-  // Keyboard
-  // -----------------------------------------------------------------------
-
-  onKeyDown(event: KeyboardEvent): void {
-    if (event.key === 'Delete' || event.key === 'Backspace') {
-      const ui = useUIStore.getState();
-      const project = useProjectStore.getState();
-      const floorIndex = project.project.activeFloorIndex;
-
-      for (const id of [...ui.selectedIds]) {
-        project.removeElement(floorIndex, id);
-      }
-      ui.clearSelection();
-      ui.markDirty();
+  onMouseUp(world: Point, screen: Point, event: MouseEvent): void {
+    const { phase } = this;
+    this.world = world;
+    this.phase = { kind: 'idle' };
+    this.snap = null;
+    if (phase.kind === 'moving' || phase.kind === 'grip') {
+      commitChange();
+      this.pruneSelection();
+    } else if (phase.kind === 'marquee') {
+      this.selectInside(event.shiftKey);
+    } else if (phase.kind === 'pressed') {
+      this.click(world, phase.hit, phase.wasSelected, event);
     }
-
-    if (event.key === 'Escape') {
-      const ui = useUIStore.getState();
-      ui.clearSelection();
-      this.phase = 'IDLE';
-      ui.setToolState('idle');
-    }
-
-    // Flip selected element horizontally (F) or vertically (G)
-    if (event.key === 'f' || event.key === 'F' || event.key === 'g' || event.key === 'G') {
-      const ui = useUIStore.getState();
-      if (ui.selectedIds.length === 1) {
-        const project = useProjectStore.getState();
-        const floorIndex = project.project.activeFloorIndex;
-        const floor = project.project.floors[floorIndex];
-        const el = floor?.elements[ui.selectedIds[0]];
-        if (el && el.type === 'stair') {
-          const isH = event.key === 'f' || event.key === 'F';
-          if (isH) {
-            project.updateElement(floorIndex, el.id, { flipH: !el.flipH } as Partial<Stair>);
-          } else {
-            project.updateElement(floorIndex, el.id, { flipV: !el.flipV } as Partial<Stair>);
-          }
-          ui.markDirty();
-        } else if (el && el.type === 'door') {
-          const door = el as Door;
-          const isH = event.key === 'f' || event.key === 'F';
-          if (isH) {
-            // F: toggle swing direction (left ↔ right)
-            project.updateElement(floorIndex, el.id, {
-              swing: door.swing === 'left' ? 'right' : 'left',
-            } as Partial<Door>);
-          } else {
-            // G: toggle which side of the wall the door opens to
-            project.updateElement(floorIndex, el.id, {
-              flipSide: !door.flipSide,
-            } as Partial<Door>);
-          }
-          ui.markDirty();
-        }
-      }
-    }
-
-    // Rotate selected element (R) — works on stairs, furniture, text, archlines
-    if (event.key === 'r' || event.key === 'R') {
-      const ui = useUIStore.getState();
-      if (ui.selectedIds.length === 1) {
-        const project = useProjectStore.getState();
-        const floorIndex = project.project.activeFloorIndex;
-        const floor = project.project.floors[floorIndex];
-        const el = floor?.elements[ui.selectedIds[0]];
-        if (!el) return;
-
-        if (el.type === 'stair' || el.type === 'furniture' || el.type === 'shape') {
-          project.updateElement(floorIndex, el.id, {
-            rotation: ((el as Stair | FurnitureItem | Shape).rotation + 90) % 360,
-          });
-          ui.markDirty();
-        } else if (el.type === 'text') {
-          const textEl = el as TextLabel;
-          const curAngle = textEl.rotation ?? 0;
-          project.updateElement(floorIndex, el.id, {
-            rotation: (curAngle + 90) % 360,
-          });
-          ui.markDirty();
-        } else if (el.type === 'archline') {
-          // Rotate archline 90° around its midpoint
-          const line = el as ArchLine;
-          const mx = (line.start.x + line.end.x) / 2;
-          const my = (line.start.y + line.end.y) / 2;
-          // Rotate start/end around midpoint by 90 degrees
-          const cosA = Math.cos(Math.PI / 2);
-          const sinA = Math.sin(Math.PI / 2);
-          const rotatePoint = (p: Point): Point => ({
-            x: mx + (p.x - mx) * cosA - (p.y - my) * sinA,
-            y: my + (p.x - mx) * sinA + (p.y - my) * cosA,
-          });
-          project.updateElement(floorIndex, el.id, {
-            start: rotatePoint(line.start),
-            end: rotatePoint(line.end),
-          });
-          ui.markDirty();
-        } else if (el.type === 'dimension') {
-          // Rotate dimension line 90° around its midpoint
-          const dim = el as DimensionLine;
-          const mx = (dim.start.x + dim.end.x) / 2;
-          const my = (dim.start.y + dim.end.y) / 2;
-          const cosA = Math.cos(Math.PI / 2);
-          const sinA = Math.sin(Math.PI / 2);
-          const rotatePoint = (p: Point): Point => ({
-            x: mx + (p.x - mx) * cosA - (p.y - my) * sinA,
-            y: my + (p.x - mx) * sinA + (p.y - my) * cosA,
-          });
-          project.updateElement(floorIndex, el.id, {
-            start: rotatePoint(dim.start),
-            end: rotatePoint(dim.end),
-          });
-          ui.markDirty();
-        }
-      }
-    }
+    this.hover(world);
+    this.downScreen = screen;
   }
 
-  // -----------------------------------------------------------------------
-  // Preview
-  // -----------------------------------------------------------------------
-
-  getPreview(): { type: string; data: unknown } | null {
-    if (this.phase === 'BOX_SELECTING') {
-      return {
-        type: 'selection-box',
-        data: {
-          start: this.mouseDownWorld,
-          end: this.currentWorld,
-        },
-      };
-    }
-
-    if (this.phase === 'DRAGGING') {
-      return {
-        type: 'move-ghost',
-        data: {
-          delta: this.dragDelta,
-          ids: useUIStore.getState().selectedIds,
-        },
-      };
-    }
-
-    return null;
-  }
-
-  // -----------------------------------------------------------------------
-  // Resize logic
-  // -----------------------------------------------------------------------
-
-  /** Get the 4 corner handles + 4 edge handles for a stair element. */
-  getStairHandles(stair: Stair): { handle: ResizeHandle; x: number; y: number }[] {
-    // Guard: recover from malformed position (SnapResult instead of Point)
-    const sp = stair.position as { x?: number; y?: number; point?: Point };
-    const ox = sp.x ?? sp.point?.x ?? 0;
-    const oy = sp.y ?? sp.point?.y ?? 0;
-    const w = stair.width;
-    const l = stair.length;
-
-    // Local handle positions (before rotation)
-    const localHandles: { handle: ResizeHandle; lx: number; ly: number }[] = [
-      { handle: 'top-left', lx: 0, ly: 0 },
-      { handle: 'top-right', lx: w, ly: 0 },
-      { handle: 'bottom-left', lx: 0, ly: l },
-      { handle: 'bottom-right', lx: w, ly: l },
-      { handle: 'top', lx: w / 2, ly: 0 },
-      { handle: 'bottom', lx: w / 2, ly: l },
-      { handle: 'left', lx: 0, ly: l / 2 },
-      { handle: 'right', lx: w, ly: l / 2 },
-    ];
-
-    // Apply rotation around the stair origin (top-left corner)
-    const rad = (stair.rotation * Math.PI) / 180;
-    const cosA = Math.cos(rad);
-    const sinA = Math.sin(rad);
-
-    return localHandles.map(({ handle, lx, ly }) => ({
-      handle,
-      x: ox + lx * cosA - ly * sinA,
-      y: oy + lx * sinA + ly * cosA,
-    }));
-  }
-
-  /** Check if worldPos is inside the stair bounding box (rotation-aware). */
-  private isInsideStairBounds(worldPos: Point, elementId: string): boolean {
-    const project = useProjectStore.getState();
-    const floorIndex = project.project.activeFloorIndex;
-    const floor = project.project.floors[floorIndex];
-    if (!floor) return false;
-    const el = floor.elements[elementId];
-    if (!el || el.type !== 'stair') return false;
-    const sp = el.position as { x?: number; y?: number; point?: Point };
-    const px = sp.x ?? sp.point?.x ?? 0;
-    const py = sp.y ?? sp.point?.y ?? 0;
-
-    // Transform worldPos into the stair's local coordinate space (undo rotation)
-    const rad = (el.rotation * Math.PI) / 180;
-    const cosA = Math.cos(-rad);
-    const sinA = Math.sin(-rad);
-    const dx = worldPos.x - px;
-    const dy = worldPos.y - py;
-    const localX = dx * cosA - dy * sinA;
-    const localY = dx * sinA + dy * cosA;
-
-    return (
-      localX >= 0 &&
-      localX <= el.width &&
-      localY >= 0 &&
-      localY <= el.length
-    );
-  }
-
-  /** Check if worldPos is on a resize handle of a selected element. */
-  private hitTestResizeHandles(
-    worldPos: Point,
-    elementId: string,
-  ): { handle: ResizeHandle } | null {
-    const project = useProjectStore.getState();
-    const floorIndex = project.project.activeFloorIndex;
-    const floor = project.project.floors[floorIndex];
-    if (!floor) return null;
-    const el = floor.elements[elementId];
-    if (!el || el.type !== 'stair') return null;
-
-    const handles = this.getStairHandles(el);
-    // Use a tighter hit radius that matches the visual handle size (0.08 * 2 = 0.16m)
-    const handleHitRadius = HANDLE_SIZE + 0.04; // ~0.16m — matches visual square
-    for (const h of handles) {
-      if (distance(worldPos, { x: h.x, y: h.y }) < handleHitRadius) {
-        return { handle: h.handle };
-      }
-    }
-    return null;
-  }
-
-  /** Apply resize from current mouse position. If commit=true, finalize. */
-  private applyResize(worldPos: Point, commit: boolean): void {
-    if (!this.resizeElementId || !this.resizeHandle || !this.resizeOriginal) return;
-
-    const project = useProjectStore.getState();
-    const floorIndex = project.project.activeFloorIndex;
-
-    const orig = this.resizeOriginal;
-    const handle = this.resizeHandle;
-    const MIN_SIZE = 0.3;
-
-    let newX = orig.position.x;
-    let newY = orig.position.y;
-    let newW = orig.width;
-    let newL = orig.length;
-
-    // The mouse delta from where we started
-    const dx = worldPos.x - this.mouseDownWorld.x;
-    const dy = worldPos.y - this.mouseDownWorld.y;
-
-    // Adjust based on which handle is being dragged
-    if (handle === 'right' || handle === 'top-right' || handle === 'bottom-right') {
-      newW = Math.max(MIN_SIZE, orig.width + dx);
-    }
-    if (handle === 'left' || handle === 'top-left' || handle === 'bottom-left') {
-      const widthChange = Math.min(dx, orig.width - MIN_SIZE);
-      newX = orig.position.x + widthChange;
-      newW = orig.width - widthChange;
-    }
-    if (handle === 'bottom' || handle === 'bottom-left' || handle === 'bottom-right') {
-      newL = Math.max(MIN_SIZE, orig.length + dy);
-    }
-    if (handle === 'top' || handle === 'top-left' || handle === 'top-right') {
-      const lenChange = Math.min(dy, orig.length - MIN_SIZE);
-      newY = orig.position.y + lenChange;
-      newL = orig.length - lenChange;
-    }
-
-    project.updateElement(floorIndex, this.resizeElementId, {
-      position: { x: newX, y: newY },
-      width: newW,
-      length: newL,
-    } as Partial<Stair>);
-
-    if (!commit) {
-      useUIStore.getState().markDirty();
-    }
-  }
-
-  // -----------------------------------------------------------------------
-  // Hit testing helpers
-  // -----------------------------------------------------------------------
-
-  /**
-   * Return the id of the topmost element at `worldPos`, or `null`.
-   * Elements are tested in reverse order so that the most-recently-added
-   * element (rendered on top) wins.
-   */
-  /**
-   * Find all elements that overlap at the given position, ordered by
-   * priority: doors/windows first, then other elements in reverse order.
-   */
-  private hitTestAll(worldPos: Point): string[] {
-    const elements = this.getActiveFloorElements();
-    const hits: string[] = [];
-
-    // First pass: doors and windows (they sit on top of walls)
-    for (let i = elements.length - 1; i >= 0; i--) {
-      const el = elements[i];
-      if ((el.type === 'door' || el.type === 'window') && this.hitTestElement(el, worldPos)) {
-        hits.push(el.id);
-      }
-    }
-
-    // Second pass: everything else in reverse order
-    for (let i = elements.length - 1; i >= 0; i--) {
-      const el = elements[i];
-      if (el.type !== 'door' && el.type !== 'window' && this.hitTestElement(el, worldPos)) {
-        hits.push(el.id);
-      }
-    }
-
-    return hits;
-  }
-
-  /**
-   * Hit-test with click-through cycling: if the user clicks in the same spot
-   * on an already-selected element, cycle to the next overlapping element.
-   */
-  private hitTest(worldPos: Point): string | null {
-    const hits = this.hitTestAll(worldPos);
-    if (hits.length === 0) return null;
-    if (hits.length === 1) return hits[0];
-
-    // Check if clicking roughly the same spot as last click
-    const dx = worldPos.x - this.lastClickWorld.x;
-    const dy = worldPos.y - this.lastClickWorld.y;
-    const sameSpot = Math.sqrt(dx * dx + dy * dy) < HIT_THRESHOLD;
-
+  onDoubleClick(world: Point): void {
+    const hit = pickElements(activeFloor().elements, world, pixels(4))[0];
+    if (!hit) return;
     const ui = useUIStore.getState();
-    const currentlySelected = ui.selectedIds.length === 1 ? ui.selectedIds[0] : null;
-
-    if (sameSpot && currentlySelected && hits.includes(currentlySelected)) {
-      // Cycle to next overlapping element
-      const currentIdx = hits.indexOf(currentlySelected);
-      this.cycleIndex = (currentIdx + 1) % hits.length;
+    ui.select([hit.id]);
+    if (hit.type === 'text' || hit.type === 'room') {
+      if (!hit.locked) ui.setEditing(hit.id);
     } else {
-      this.cycleIndex = 0;
-    }
-
-    this.lastClickWorld = { x: worldPos.x, y: worldPos.y };
-    return hits[this.cycleIndex];
-  }
-
-  private hitTestElement(el: AnyElement, worldPos: Point): boolean {
-    switch (el.type) {
-      case 'wall':
-        return this.hitTestWall(el, worldPos);
-      case 'door':
-        return this.hitTestDoor(el, worldPos);
-      case 'window':
-        return this.hitTestWindow(el, worldPos);
-      case 'furniture':
-        return this.hitTestFurniture(el, worldPos);
-      case 'text':
-        return this.hitTestText(el, worldPos);
-      case 'dimension':
-        return this.hitTestDimension(el, worldPos);
-      case 'archline':
-        return this.hitTestArchLine(el, worldPos);
-      case 'stair':
-        return this.hitTestStair(el, worldPos);
-      case 'shape':
-        return this.hitTestShape(el, worldPos);
-      case 'room':
-        // Rooms are background fills; we don't pick them with the pointer.
-        return false;
-      default:
-        return false;
+      ui.showPanel('properties');
     }
   }
 
-  private hitTestStair(stair: Stair, pos: Point): boolean {
-    // Guard: if position is malformed (e.g. SnapResult instead of Point), try to recover
-    const sp = stair.position as { x?: number; y?: number; point?: Point };
-    const px = sp.x ?? sp.point?.x ?? 0;
-    const py = sp.y ?? sp.point?.y ?? 0;
-
-    // Transform pos into the stair's local coordinate space (undo rotation)
-    const rad = (stair.rotation * Math.PI) / 180;
-    const cosA = Math.cos(-rad);
-    const sinA = Math.sin(-rad);
-    const dx = pos.x - px;
-    const dy = pos.y - py;
-    const localX = dx * cosA - dy * sinA;
-    const localY = dx * sinA + dy * cosA;
-
-    const hw = stair.width / 2 + HIT_THRESHOLD;
-    const hl = stair.length / 2 + HIT_THRESHOLD;
-    return Math.abs(localX - stair.width / 2) <= hw && Math.abs(localY - stair.length / 2) <= hl;
-  }
-
-  private hitTestWall(wall: Wall, pos: Point): boolean {
-    const nearest = nearestPointOnSegment(pos, {
-      start: wall.start,
-      end: wall.end,
-    });
-    return nearest.distance < wall.thickness / 2 + HIT_THRESHOLD;
-  }
-
-  private hitTestFurniture(item: FurnitureItem, pos: Point): boolean {
-    // Axis-aligned bounding box around the furniture center
-    const hw = (item.width * item.scale) / 2;
-    const hd = (item.depth * item.scale) / 2;
-    const halfExtent = Math.max(hw, hd) + HIT_THRESHOLD;
-
-    return (
-      Math.abs(pos.x - item.position.x) <= halfExtent &&
-      Math.abs(pos.y - item.position.y) <= halfExtent
-    );
-  }
-
-  private hitTestText(label: TextLabel, pos: Point): boolean {
-    // Simple proximity check (text has no explicit bounding box yet)
-    const threshold = 0.3 + HIT_THRESHOLD; // ~30 cm hit region
-    return distance(pos, label.position) < threshold;
-  }
-
-  private hitTestDimension(dim: DimensionLine, pos: Point): boolean {
-    const nearest = nearestPointOnSegment(pos, {
-      start: dim.start,
-      end: dim.end,
-    });
-    return nearest.distance < HIT_THRESHOLD * 2;
-  }
-
-  private hitTestDoor(door: Door, pos: Point): boolean {
-    const center = this.getDoorWindowCenter(door);
-    if (!center) return false;
-    // Use tighter hit area (half the extra threshold) so nearby elements are easier to click
-    return distance(pos, center) < door.width / 2 + HIT_THRESHOLD * 0.3;
-  }
-
-  private hitTestWindow(win: Window, pos: Point): boolean {
-    const center = this.getDoorWindowCenter(win);
-    if (!center) return false;
-    // Use tighter hit area (half the extra threshold) so nearby elements are easier to click
-    return distance(pos, center) < win.width / 2 + HIT_THRESHOLD * 0.3;
-  }
-
-  private hitTestShape(shape: Shape, pos: Point): boolean {
-    // Transform pos into shape's local space (undo rotation)
-    const rad = (shape.rotation * Math.PI) / 180;
-    const cosA = Math.cos(-rad);
-    const sinA = Math.sin(-rad);
-    const dx = pos.x - shape.position.x;
-    const dy = pos.y - shape.position.y;
-    const localX = dx * cosA - dy * sinA;
-    const localY = dx * sinA + dy * cosA;
-
-    const hw = shape.width / 2 + HIT_THRESHOLD;
-    const hh = shape.height / 2 + HIT_THRESHOLD;
-
-    if (shape.shapeKind === 'rectangle') {
-      return Math.abs(localX) <= hw && Math.abs(localY) <= hh;
-    } else if (shape.shapeKind === 'circle') {
-      // Ellipse equation
-      const a = shape.width / 2 + HIT_THRESHOLD;
-      const b = shape.height / 2 + HIT_THRESHOLD;
-      return (localX * localX) / (a * a) + (localY * localY) / (b * b) <= 1;
-    } else if (shape.shapeKind === 'triangle') {
-      // Triangle: top (0, -h/2), bottom-right (w/2, h/2), bottom-left (-w/2, h/2)
-      // Use barycentric test with some extra threshold
-      return Math.abs(localX) <= hw && Math.abs(localY) <= hh;
-    }
+  onKeyDown(event: KeyboardEvent): boolean {
+    if (event.ctrlKey || event.metaKey || this.phase.kind !== 'idle') return false;
+    const key = event.key.toLowerCase();
+    if (key === 'r') return rotateSelection(event.shiftKey ? 15 : 90);
+    if (key === 'f' || key === 'g') return flipSelection(key);
     return false;
   }
 
-  private hitTestArchLine(line: ArchLine, pos: Point): boolean {
-    const nearest = nearestPointOnSegment(pos, {
-      start: line.start,
-      end: line.end,
-    });
-    return nearest.distance < HIT_THRESHOLD * 2;
+  onContextMenu(world: Point): void {
+    const ui = useUIStore.getState();
+    const hit = this.pick(world);
+    if (!hit) ui.clearSelection();
+    else if (!ui.selectedIds.includes(hit.id)) ui.select([hit.id]);
   }
 
-  /** Compute the world position of a door/window from its wall + parametric position. */
-  private getDoorWindowCenter(opening: Door | Window): Point | null {
-    const project = useProjectStore.getState();
-    const floorIndex = project.project.activeFloorIndex;
-    const floor = project.project.floors[floorIndex];
-    if (!floor) return null;
-    const wall = floor.elements[opening.wallId] as Wall | undefined;
-    if (!wall || wall.type !== 'wall') return null;
+  touchAction(world: Point): 'draw' | 'tap' {
+    // A finger drags what is already selected; anywhere else it moves the view.
+    if (this.gripAt(world)) return 'draw';
+    const hit = this.pick(world);
+    const grabbed = hit && !hit.locked && !isBackground(hit) && useUIStore.getState().selectedIds.includes(hit.id);
+    return grabbed ? 'draw' : 'tap';
+  }
 
-    const t = opening.position;
+  cancel(): boolean {
+    super.cancel();
+    const { phase } = this;
+    this.phase = { kind: 'idle' };
+    this.hoverCursor = 'default';
+    useUIStore.getState().setHovered(null);
+    if (phase.kind === 'moving' || phase.kind === 'grip') {
+      cancelChange();
+      this.pruneSelection();
+    }
+    return phase.kind !== 'idle';
+  }
+
+  onLeave(): void {
+    if (this.phase.kind === 'idle') useUIStore.getState().setHovered(null);
+  }
+
+  getPreview(): ToolPreview | null {
+    if (this.phase.kind !== 'marquee') return null;
+    return { type: 'marquee', start: this.downWorld, end: this.world, crossing: this.world.x < this.downWorld.x };
+  }
+
+  getReadout(): Readout | null {
+    const { displayUnit } = useProjectStore.getState().project;
+    const size = (value: number) => formatInUnit(value, displayUnit);
+    const { elements } = activeFloor();
+
+    if (this.phase.kind === 'moving') {
+      const only = this.phase.ids.length === 1 ? elements[this.phase.ids[0]] : undefined;
+      if (isOpening(only)) return this.openingReadout(only.id, elements);
+      const { delta } = this.phase;
+      if (!delta.x && !delta.y) return null;
+      const fields: ReadoutField[] = [{ label: t('readout.moved'), value: size(vec.length(delta)) }];
+      if (Math.abs(delta.x) > 1e-6 && Math.abs(delta.y) > 1e-6) {
+        fields.push({ label: 'ΔX', value: size(delta.x) }, { label: 'ΔY', value: size(delta.y) });
+      }
+      return { at: this.world, fields };
+    }
+
+    if (this.phase.kind !== 'grip') return null;
+    const el = elements[this.phase.id];
+    if (!el) return null;
+    if (el.type === 'wall' || el.type === 'archline') {
+      const [from, to] = this.phase.handle.kind === 'start' ? [el.end, el.start] : [el.start, el.end];
+      return {
+        at: to,
+        fields: [
+          { label: t('readout.length'), value: size(vec.distance(from, to)) },
+          { label: t('readout.angle'), value: `${lineAngle(from, to).toFixed(1)}°` },
+        ],
+      };
+    }
+    if (el.type === 'dimension') {
+      return this.phase.handle.kind === 'offset'
+        ? { at: this.world, fields: [{ label: t('readout.offset'), value: size(Math.abs(el.offset)) }] }
+        : { at: this.world, fields: [{ label: t('readout.length'), value: size(vec.distance(el.start, el.end)) }] };
+    }
+    if (isOpening(el)) return this.openingReadout(el.id, elements);
+    const box = getElementBox(el);
+    if (!box) return null;
+    if (this.phase.handle.kind === 'rotate') {
+      return { at: this.world, fields: [{ label: t('readout.angle'), value: `${Math.round(box.rotation * 10) / 10}°` }] };
+    }
+    if (el.type === 'text') return { at: this.world, fields: [{ label: t('readout.size'), value: String(el.fontSize) }] };
     return {
-      x: wall.start.x + (wall.end.x - wall.start.x) * t,
-      y: wall.start.y + (wall.end.y - wall.start.y) * t,
+      at: this.world,
+      fields: [
+        { label: t('readout.width'), value: size(box.width) },
+        { label: t('readout.depth'), value: size(box.height) },
+      ],
     };
   }
 
   // -----------------------------------------------------------------------
-  // Helpers
+  // Picking
   // -----------------------------------------------------------------------
 
-  /** Return all visible, unlocked elements on the active floor. */
-  private getActiveFloorElements(): AnyElement[] {
-    const project = useProjectStore.getState();
-    const floorIndex = project.project.activeFloorIndex;
-    const floor = project.project.floors[floorIndex];
-    const allElements: AnyElement[] = floor ? Object.values(floor.elements) : [];
-
-    return allElements.filter(
-      (el) => el.visible && !el.locked,
-    );
+  private pick(world: Point): AnyElement | null {
+    const hits = pickElements(activeFloor().elements, world, pixels(4));
+    // Something already selected keeps the press, so it can be dragged from under others.
+    const { selectedIds } = useUIStore.getState();
+    const selected = hits.find((el) => selectedIds.includes(el.id) && !isBackground(el));
+    return selected ?? hits[0] ?? null;
   }
 
-  /** Return a representative centre point for an element. */
-  private getElementCenter(el: AnyElement): Point | null {
-    switch (el.type) {
-      case 'wall':
-        return {
-          x: (el.start.x + el.end.x) / 2,
-          y: (el.start.y + el.end.y) / 2,
-        };
-      case 'furniture':
-        return el.position;
-      case 'text':
-        return el.position;
-      case 'dimension':
-      case 'archline':
-        return {
-          x: (el.start.x + el.end.x) / 2,
-          y: (el.start.y + el.end.y) / 2,
-        };
-      case 'door':
-      case 'window':
-        return this.getDoorWindowCenter(el);
-      case 'stair': {
-        // Guard: recover from malformed position
-        const ssp = el.position as { x?: number; y?: number; point?: Point };
-        return {
-          x: (ssp.x ?? ssp.point?.x ?? 0) + el.width / 2,
-          y: (ssp.y ?? ssp.point?.y ?? 0) + el.length / 2,
-        };
-      }
-      case 'shape':
-        return el.position;
-      case 'room':
-        if (el.polygon.length === 0) return null;
-        return {
-          x: el.polygon.reduce((s, p) => s + p.x, 0) / el.polygon.length,
-          y: el.polygon.reduce((s, p) => s + p.y, 0) / el.polygon.length,
-        };
-      default:
-        return null;
+  private gripAt(world: Point): { id: string; handle: Handle } | null {
+    const { selectedIds } = useUIStore.getState();
+    if (selectedIds.length !== 1) return null;
+    const { elements } = activeFloor();
+    const el = elements[selectedIds[0]];
+    if (!el) return null;
+    const box = getElementBox(el);
+    // Leave the middle of small objects free for moving them.
+    const inner = box ? Math.min(box.width, box.height) / 4 : Infinity;
+    const handle = findHandle(getHandles(el, elements, pixelsPerMeter()), world, Math.min(pixels(HANDLE_REACH), Math.max(inner, pixels(4))));
+    return handle && { id: el.id, handle };
+  }
+
+  private hover(world: Point): void {
+    const grip = this.gripAt(world);
+    const hit = grip ? null : pickElements(activeFloor().elements, world, pixels(4))[0] ?? null;
+    useUIStore.getState().setHovered(hit && !isBackground(hit) ? hit.id : null);
+    if (grip) this.hoverCursor = handleCursor(grip.handle);
+    else this.hoverCursor = hit && !isBackground(hit) && !hit.locked ? 'move' : 'default';
+  }
+
+  private click(world: Point, hit: AnyElement | null, wasSelected: boolean, event: MouseEvent): void {
+    const ui = useUIStore.getState();
+    const repeated = this.lastClick !== null && vec.distance(this.lastClick, world) < pixels(DRAG_START_PIXELS);
+    this.lastClick = world;
+    if (!hit) {
+      if (!event.shiftKey) ui.clearSelection();
+      return;
     }
+    if (event.shiftKey) {
+      if (wasSelected) ui.select(ui.selectedIds.filter((id) => id !== hit.id));
+      else ui.addToSelection(hit.id);
+      return;
+    }
+    // Clicking the same spot again walks down through what is stacked there.
+    const stack = pickElements(activeFloor().elements, world, pixels(4));
+    if (repeated && wasSelected && ui.selectedIds.length === 1 && stack.length > 1 && event.detail < 2) {
+      const next = (stack.findIndex((el) => el.id === hit.id) + 1) % stack.length;
+      ui.select([stack[next].id]);
+      return;
+    }
+    ui.select([hit.id]);
+  }
+
+  private selectInside(add: boolean): void {
+    const ui = useUIStore.getState();
+    const { elements } = activeFloor();
+    const rect = rectBetween(this.downWorld, this.world);
+    const crossing = this.world.x < this.downWorld.x;
+    const inside = Object.values(elements)
+      .filter((el) => el.visible && !el.locked && inRect(el, rect, crossing, elements))
+      .map((el) => el.id);
+    ui.select(add ? [...new Set([...ui.selectedIds, ...inside])] : inside);
+  }
+
+  /** Forget selected elements that no longer exist, such as canceled copies. */
+  private pruneSelection(): void {
+    const ui = useUIStore.getState();
+    const { elements } = activeFloor();
+    const kept = ui.selectedIds.filter((id) => elements[id]);
+    if (kept.length !== ui.selectedIds.length) ui.select(kept);
+  }
+
+  // -----------------------------------------------------------------------
+  // Dragging
+  // -----------------------------------------------------------------------
+
+  private startDrag(): void {
+    if (this.phase.kind !== 'pressed') return;
+    const { hit } = this.phase;
+    const ui = useUIStore.getState();
+    if (!hit || isBackground(hit) || hit.locked) {
+      this.phase = { kind: 'marquee' };
+      ui.setHovered(null);
+      return;
+    }
+    beginChange();
+    let ids = ui.selectedIds.includes(hit.id) ? ui.selectedIds : [hit.id];
+    if (this.copying) {
+      ids = duplicateElements(ids, { x: 0, y: 0 });
+      ui.select(ids);
+    }
+    ui.setHovered(null);
+    this.phase = { kind: 'moving', base: activeFloor().elements, ids, delta: { x: 0, y: 0 } };
+  }
+
+  private move(world: Point, event: MouseEvent): void {
+    if (this.phase.kind !== 'moving') return;
+    const { base, ids } = this.phase;
+    const { index } = activeFloor();
+    const snapping = useUIStore.getState().snapEnabled && !(event.altKey && !this.copying);
+    const only = ids.length === 1 ? base[ids[0]] : undefined;
+
+    let patches: Patches;
+    this.snap = null;
+    if (isOpening(only)) {
+      patches = this.slideAlongWalls(only.id, world, base, snapping);
+    } else {
+      let delta = vec.sub(world, this.downWorld);
+      if (event.shiftKey) delta = Math.abs(delta.x) > Math.abs(delta.y) ? { x: delta.x, y: 0 } : { x: 0, y: delta.y };
+      const axis = only?.type === 'wall' ? freeAxis(only, base) : null;
+      if (axis) {
+        const along = vec.dot(delta, axis);
+        delta = vec.scale(axis, snapping ? roundTo(along, snapStep()) : along);
+      }
+      if (snapping) delta = this.snapDelta(delta, ids, base, axis);
+      this.phase.delta = delta;
+      patches = moveElements(base, ids, delta);
+    }
+    useProjectStore.getState().updateElements(index, patches, base);
+  }
+
+  /** Doors and windows follow the cursor along their wall, or over to another one. */
+  private slideAlongWalls(id: string, world: Point, base: Elements, snapping: boolean): Patches {
+    const el = base[id];
+    if (!isOpening(el)) return {};
+    const snap = snapping ? { step: snapStep(), reach: pixels(8) } : null;
+    const wall = base[el.wallId] as Wall;
+    const direction = vec.normalize(vec.sub(wall.end, wall.start));
+    const hit = nearestPointOnSegment(world, wall);
+    if (hit.distance > wall.thickness / 2 + pixels(40)) {
+      const spot = findOpeningSpot(world, el, base, pixels(28), snap);
+      if (spot && spot.wallId !== wall.id) return { [id]: { wallId: spot.wallId, position: spot.position } };
+    }
+    const grabbed = vec.dot(vec.sub(this.downWorld, openingCenter(el, base)!), direction);
+    const along = vec.dot(vec.sub(world, wall.start), direction) - grabbed;
+    const position = slideOpening(wall, el, along, base, snap);
+    return position === null ? {} : { [id]: { position } };
+  }
+
+  private snapDelta(delta: Point, ids: string[], base: Elements, axis: Point | null): Point {
+    const moving = new Set(ids);
+    const chosen = ids.map((id) => base[id]).filter(Boolean);
+    const only = chosen.length === 1 ? chosen[0] : null;
+    const guides: Line[] = [];
+    const locked = { x: false, y: false };
+    let result = { ...delta };
+
+    const box = only && only.type !== 'text' ? getElementBox(only) : null;
+    if (box) {
+      const wall = snapBoxToWalls({ ...box, center: vec.add(box.center, delta) }, base, pixels(8), moving);
+      if (wall) {
+        result = vec.add(result, wall.delta);
+        guides.push(...wall.guides);
+        // A turned box touches the wall at an angle, so nothing else may shift it.
+        const square = box.rotation % 90 === 0;
+        locked.x = !square || Math.abs(wall.delta.x) > 1e-9 || wall.guides.some((g) => Math.abs(g.start.x - g.end.x) < 1e-6);
+        locked.y = !square || Math.abs(wall.delta.y) > 1e-9 || wall.guides.some((g) => Math.abs(g.start.y - g.end.y) < 1e-6);
+      }
+    }
+
+    const rect = unionRects(chosen.map((el) => alignmentRect(el, base)));
+    if (rect && !(locked.x && locked.y)) {
+      const others = Object.values(base)
+        .filter((el) => el.visible && !moving.has(el.id))
+        .flatMap((el) => alignmentRect(el, base) ?? []);
+      const moved = { ...rect, x: rect.x + result.x, y: rect.y + result.y };
+      const aligned = alignRect(moved, others, pixels(6));
+      const straight = axis && (Math.abs(axis.x) > 0.999 ? 'x' : Math.abs(axis.y) > 0.999 ? 'y' : null);
+      for (const key of ['x', 'y'] as const) {
+        if (locked[key] || (axis && straight !== key)) continue;
+        if (aligned && Math.abs(aligned.delta[key]) > 1e-9) result[key] += aligned.delta[key];
+        else if (!aligned?.guides.some((guide) => guide.start[key] === guide.end[key]) && !axis) {
+          result[key] = roundTo(result[key], snapStep());
+        }
+      }
+      if (aligned) {
+        guides.push(...aligned.guides.filter((guide) => {
+          const key = guide.start.x === guide.end.x ? 'x' : 'y';
+          return !locked[key] && (!axis || straight === key);
+        }));
+      }
+    }
+    if (guides.length) this.snap = { point: this.world, kind: 'none', guides };
+    return result;
+  }
+
+  private reshape(world: Point, event: MouseEvent): void {
+    if (this.phase.kind !== 'grip') return;
+    const { base, id, handle } = this.phase;
+    const el = base[id];
+    const { kind } = handle;
+    let point = world;
+    this.snap = null;
+
+    if (kind === 'offset') {
+      point = world;
+    } else if (kind !== 'rotate') {
+      // Keep the grip under the cursor where it was grabbed.
+      const target = vec.add(world, vec.sub(handle.point, this.downWorld));
+      const line = el.type === 'wall' || el.type === 'archline' || el.type === 'dimension' ? el : null;
+      const exclude = new Set([id]);
+      if (el.type === 'wall') {
+        const corner = kind === 'start' ? el.start : el.end;
+        for (const other of Object.values(base)) {
+          if (other.type === 'wall' && (vec.distance(other.start, corner) < 0.02 || vec.distance(other.end, corner) < 0.02)) exclude.add(other.id);
+        }
+      }
+      const resizing = getElementBox(el) !== null;
+      this.snap = snapCursor(target, resizing ? { altKey: false } : event, {
+        elements: withFloorBelow(base),
+        exclude,
+        corners: el.type !== 'wall',
+        origin: line ? (kind === 'start' ? line.end : line.start) : undefined,
+      });
+      point = this.snap.point;
+    }
+
+    const patches = dragHandle(el, kind, {
+      point,
+      uniform: event.shiftKey,
+      centered: event.altKey,
+      angleStep: event.altKey || !useUIStore.getState().snapEnabled ? 0 : event.shiftKey ? 45 : 15,
+    }, base);
+    if (kind === 'offset') {
+      const patch = patches[id] as { offset?: number };
+      if (patch.offset !== undefined && !event.altKey) patch.offset = roundTo(patch.offset, snapStep());
+    }
+    // A wall may not shrink to nothing.
+    const next = { ...el, ...patches[id] } as AnyElement;
+    if (next.type === 'wall' && segmentLength(next) < 0.05) return;
+    useProjectStore.getState().updateElements(activeFloor().index, patches, base);
+  }
+
+  private openingReadout(id: string, elements: Elements): Readout | null {
+    const el = elements[id];
+    if (!isOpening(el)) return null;
+    const wall = elements[el.wallId];
+    if (wall?.type !== 'wall') return null;
+    const { displayUnit } = useProjectStore.getState().project;
+    const gaps = openingGaps(wall, el, elements);
+    return {
+      at: this.world,
+      fields: [
+        { label: t('readout.width'), value: formatInUnit(el.width, displayUnit) },
+        { label: t('readout.gaps'), value: `${formatInUnit(gaps.start, displayUnit)} | ${formatInUnit(gaps.end, displayUnit)}` },
+      ],
+    };
+  }
+}
+
+/** Rooms fill the floor between everything else, so dragging on one draws a marquee. */
+function isBackground(el: AnyElement): boolean {
+  return el.type === 'room';
+}
+
+function rectBetween(a: Point, b: Point): Rect {
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) };
+}
+
+/** Direction a connected wall can move in without bending its neighbors. */
+function freeAxis(wall: Wall, elements: Elements): Point | null {
+  const connected = Object.values(elements).some((el) => el.type === 'wall' && el.id !== wall.id && !el.locked && (
+    nearestPointOnSegment(el.start, wall).distance < 0.02 || nearestPointOnSegment(el.end, wall).distance < 0.02));
+  return connected ? vec.normalize(vec.perpendicular(vec.sub(wall.end, wall.start))) : null;
+}
+
+/** What an element lines up by: walls use their centerline, not their faces. */
+function alignmentRect(el: AnyElement, elements: Elements): Rect | null {
+  switch (el.type) {
+    case 'wall':
+      return rectBetween(el.start, el.end);
+    case 'furniture':
+    case 'shape':
+    case 'stair':
+    case 'text':
+      return getElementBounds(el, elements);
+    default:
+      return null;
   }
 }

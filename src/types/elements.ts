@@ -171,6 +171,8 @@ export interface Room extends BaseElement {
   color: string;
   /** Computed floor area in square meters. */
   area: number;
+  /** Computed perimeter in meters, measured the same way as the area. */
+  perimeter?: number;
   /** Floor fill pattern / texture. @default 'solid' */
   fillPattern: FillPattern;
 }
@@ -193,6 +195,8 @@ export interface FurnitureItem extends BaseElement {
   width: number;
   /** Stamp depth in meters (from StampDefinition, may be scaled). */
   depth: number;
+  /** Mirrored left to right. @default false */
+  flipped?: boolean;
   /** Optional tint color override. */
   color?: string;
 }

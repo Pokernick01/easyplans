@@ -1,62 +1,36 @@
-import { useState } from 'react';
+import type { Ref } from 'react';
+import { Icon } from './icons';
+import type { IconName } from './icons';
 
 interface IconButtonProps {
-  icon: string;
+  icon: IconName;
   label: string;
+  /** Keys shown in the tooltip. */
+  shortcut?: string;
+  /** Set for on/off buttons. */
   active?: boolean;
-  onClick: () => void;
-  size?: 'sm' | 'md';
-  tooltip?: string;
   disabled?: boolean;
+  onClick: () => void;
+  tip?: 'top' | 'bottom' | 'right' | 'left';
+  size?: number;
+  className?: string;
+  ref?: Ref<HTMLButtonElement>;
 }
 
-export function IconButton({
-  icon,
-  label,
-  active = false,
-  onClick,
-  size = 'md',
-  tooltip,
-  disabled = false,
-}: IconButtonProps) {
-  const [hovered, setHovered] = useState(false);
-
-  const sizeClasses = size === 'sm'
-    ? 'w-7 h-7 text-sm'
-    : 'w-9 h-9 text-base';
-
+export function IconButton({ icon, label, shortcut, active, disabled, onClick, tip = 'bottom', size = 18, className = '', ref }: IconButtonProps) {
   return (
-    <div className="relative inline-flex">
-      <button
-        type="button"
-        onClick={onClick}
-        disabled={disabled}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        className={`
-          ep-tool-btn ${active ? 'active' : ''}
-          ${sizeClasses}
-          flex items-center justify-center rounded-md
-          select-none
-          ${disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}
-        `}
-        aria-label={label}
-        title={tooltip ?? label}
-      >
-        <span className="leading-none">{icon}</span>
-      </button>
-      {hovered && tooltip && (
-        <div
-          className="ep-tooltip absolute z-50"
-          style={{
-            top: '100%',
-            left: '50%',
-            transform: 'translateX(-50%) translateY(4px)',
-          }}
-        >
-          {tooltip}
-        </div>
-      )}
-    </div>
+    <button
+      ref={ref}
+      type="button"
+      className={`ep-tool-btn ${active ? 'active' : ''} ${className}`}
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      aria-pressed={active}
+      data-tip={shortcut ? `${label}  ${shortcut}` : label}
+      data-tip-side={tip}
+    >
+      <Icon name={icon} size={size} />
+    </button>
   );
 }

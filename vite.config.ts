@@ -1,10 +1,11 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  // Tests run plain modules and read the stylesheet as text, so they skip both.
+  plugins: process.env.VITEST ? [] : [react(), tailwindcss()],
   optimizeDeps: {
     include: ['three', 'three/addons/controls/OrbitControls.js', 'three/addons/controls/TransformControls.js', 'three/addons/loaders/GLTFLoader.js'],
   },
@@ -17,6 +18,10 @@ export default defineConfig({
         },
       },
     },
+  },
+  test: {
+    // Stylesheets are blank in tests unless asked for; one test reads them.
+    css: true,
   },
   resolve: {
     alias: {

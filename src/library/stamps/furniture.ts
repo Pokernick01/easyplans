@@ -113,7 +113,7 @@ export const furnitureStamps: StampDefinition[] = [
   {
     id: 'sofa-2seat',
     name: '2-Seat Sofa',
-    nameEs: 'Sofa 2 Plazas',
+    nameEs: 'Sofá 2 Plazas',
     category: 'furniture',
     width: 1.6,
     depth: 0.8,
@@ -158,7 +158,7 @@ export const furnitureStamps: StampDefinition[] = [
   {
     id: 'sofa-3seat',
     name: '3-Seat Sofa',
-    nameEs: 'Sofa 3 Plazas',
+    nameEs: 'Sofá 3 Plazas',
     category: 'furniture',
     width: 2.2,
     depth: 0.8,
@@ -206,7 +206,7 @@ export const furnitureStamps: StampDefinition[] = [
   {
     id: 'armchair',
     name: 'Armchair',
-    nameEs: 'Sillon',
+    nameEs: 'Sillón',
     category: 'furniture',
     width: 0.8,
     depth: 0.8,
@@ -503,7 +503,7 @@ export const furnitureStamps: StampDefinition[] = [
   {
     id: 'bookshelf',
     name: 'Bookshelf',
-    nameEs: 'Estanteria',
+    nameEs: 'Estantería',
     category: 'furniture',
     width: 1.0,
     depth: 0.35,
@@ -647,7 +647,7 @@ export const furnitureStamps: StampDefinition[] = [
   {
     id: 'closet-sliding',
     name: 'Sliding Closet',
-    nameEs: 'Closet Corredizo',
+    nameEs: 'Clóset Corredizo',
     category: 'furniture',
     width: 2.0,
     depth: 0.6,
@@ -709,7 +709,7 @@ export const furnitureStamps: StampDefinition[] = [
   {
     id: 'closet-hinged',
     name: 'Hinged Closet',
-    nameEs: 'Closet Abatible',
+    nameEs: 'Clóset Abatible',
     category: 'furniture',
     width: 1.2,
     depth: 0.6,

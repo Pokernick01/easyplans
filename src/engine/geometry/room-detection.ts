@@ -1,333 +1,202 @@
 import type { Point } from '@/types/geometry';
 import * as vec from '@/engine/math/vector';
+import { nearestPointOnSegment, segmentIntersection } from '@/engine/math/line';
 
-// ---------------------------------------------------------------------------
-// Internal types
-// ---------------------------------------------------------------------------
+export interface RoomWall {
+  id: string;
+  start: Point;
+  end: Point;
+  thickness?: number;
+}
 
-/** A node in the planar graph (merged endpoint). */
-interface GraphNode {
-  id: number;
+export interface DetectedRoom {
+  wallIds: string[];
+  /** Outline along the wall centerlines. */
+  polygon: Point[];
+  /** Area inside the centerlines, in square meters. */
+  area: number;
+}
+
+/** Endpoints closer than this are treated as the same corner (meters). */
+const MERGE_EPSILON = 0.15;
+/** Faces smaller than this come from rounding, not from rooms. */
+const MIN_FACE_AREA = 0.01;
+
+interface Node {
   position: Point;
-  /** Indices of adjacent nodes sorted by edge angle. */
   neighbors: number[];
 }
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-/** Distance within which two endpoints are considered the same node. */
-const MERGE_EPSILON = 0.15; // meters (generous to catch near-miss wall joins)
-
-// ---------------------------------------------------------------------------
-// Graph construction helpers
-// ---------------------------------------------------------------------------
+/** Undirected edge key, smallest node first. */
+function edgeKey(a: number, b: number): string {
+  return a < b ? `${a}-${b}` : `${b}-${a}`;
+}
 
 /**
- * Merge nearby endpoints into unique graph nodes.
- * Returns the list of unique nodes and a mapping from each wall endpoint
- * to its node id.
+ * Build a planar graph from wall centerlines. Walls are split wherever another
+ * wall ends on them or crosses them, so a partition that stops in the middle of
+ * an exterior wall still separates two rooms.
  */
-function buildNodes(
-  walls: Array<{ id: string; start: Point; end: Point }>,
-): { nodes: GraphNode[]; wallNodePairs: Array<[number, number]> } {
-  const positions: Point[] = [];
-  const nodes: GraphNode[] = [];
+function buildGraph(walls: RoomWall[]): { nodes: Node[]; edges: Map<string, string[]> } {
+  const nodes: Node[] = [];
 
-  function getOrCreateNode(p: Point): number {
-    for (let i = 0; i < positions.length; i++) {
-      if (vec.distance(p, positions[i]) < MERGE_EPSILON) {
-        return i;
+  function nodeAt(point: Point): number {
+    let best = -1;
+    let bestDistance = MERGE_EPSILON;
+    for (let i = 0; i < nodes.length; i++) {
+      const d = vec.distance(point, nodes[i].position);
+      if (d < bestDistance) {
+        best = i;
+        bestDistance = d;
       }
     }
-    const id = positions.length;
-    positions.push({ x: p.x, y: p.y });
-    nodes.push({ id, position: { x: p.x, y: p.y }, neighbors: [] });
-    return id;
+    if (best >= 0) return best;
+    nodes.push({ position: { ...point }, neighbors: [] });
+    return nodes.length - 1;
   }
 
-  const wallNodePairs: Array<[number, number]> = [];
+  const ends = walls.map((wall) => [nodeAt(wall.start), nodeAt(wall.end)] as const);
+  const stops: Array<Array<{ t: number; node: number }>> = walls.map((_, i) => [
+    { t: 0, node: ends[i][0] },
+    { t: 1, node: ends[i][1] },
+  ]);
 
-  for (const wall of walls) {
-    const a = getOrCreateNode(wall.start);
-    const b = getOrCreateNode(wall.end);
-    if (a === b) {
-      wallNodePairs.push([a, b]);
-      continue; // degenerate wall
+  // A wall ending against the side of another wall.
+  const wallEndNodes = [...new Set(ends.flat())];
+  for (let i = 0; i < walls.length; i++) {
+    const wall = walls[i];
+    if (ends[i][0] === ends[i][1]) continue;
+    const reach = Math.max(MERGE_EPSILON, (wall.thickness ?? 0) / 2 + 0.02);
+    for (const node of wallEndNodes) {
+      if (node === ends[i][0] || node === ends[i][1]) continue;
+      const hit = nearestPointOnSegment(nodes[node].position, wall);
+      if (hit.distance > reach || hit.t <= 0 || hit.t >= 1) continue;
+      nodes[node].position = { x: hit.point.x, y: hit.point.y };
+      stops[i].push({ t: hit.t, node });
     }
-
-    // Add adjacency (avoid duplicates)
-    if (!nodes[a].neighbors.includes(b)) nodes[a].neighbors.push(b);
-    if (!nodes[b].neighbors.includes(a)) nodes[b].neighbors.push(a);
-
-    wallNodePairs.push([a, b]);
   }
 
-  return { nodes, wallNodePairs };
-}
-
-/**
- * Sort each node's neighbor list by the angle of the outgoing edge,
- * measured from the positive x-axis. This ordering is essential for the
- * planar face traversal algorithm.
- */
-function sortNeighborsByAngle(nodes: GraphNode[]): void {
-  for (const node of nodes) {
-    node.neighbors.sort((a, b) => {
-      const dirA = vec.sub(nodes[a].position, node.position);
-      const dirB = vec.sub(nodes[b].position, node.position);
-      return vec.angle(dirA) - vec.angle(dirB);
-    });
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Planar face traversal
-// ---------------------------------------------------------------------------
-
-/**
- * Given that we arrived at `current` from `prev`, find the *next*
- * neighbor by choosing the first edge clockwise from the reverse of
- * the incoming direction.
- *
- * In a sorted-by-angle neighbor list this is the neighbor immediately
- * after the reverse incoming edge when scanning counter-clockwise,
- * which in practice means the neighbor whose angle is the next *smaller*
- * (i.e. next clockwise) from the incoming reverse angle.
- */
-function nextEdgeCW(
-  nodes: GraphNode[],
-  prev: number,
-  current: number,
-): number {
-  const currentNode = nodes[current];
-  const neighbors = currentNode.neighbors;
-
-  if (neighbors.length === 0) return -1;
-  if (neighbors.length === 1) return neighbors[0];
-
-  // Find `prev` in the sorted neighbor list of `current`
-  const idx = neighbors.indexOf(prev);
-  if (idx === -1) return neighbors[0];
-
-  // The next clockwise edge from "incoming from prev" is the neighbor
-  // just *before* prev in the CCW-sorted list (which is the CW-next).
-  const nextIdx = (idx - 1 + neighbors.length) % neighbors.length;
-  return neighbors[nextIdx];
-}
-
-/**
- * Trace one minimal face starting from the directed edge (from -> to).
- * Returns the ordered list of node ids forming the face.
- */
-function traceFace(
-  nodes: GraphNode[],
-  startFrom: number,
-  startTo: number,
-): number[] {
-  const face: number[] = [startFrom];
-  let prev = startFrom;
-  let current = startTo;
-
-  const MAX_ITERS = 10000; // safety limit
-  let iters = 0;
-
-  while (iters < MAX_ITERS) {
-    face.push(current);
-
-    if (current === startFrom && prev === face[face.length - 2] && face.length > 2) {
-      // Completed the cycle back to the starting directed edge
-      break;
+  // Walls that cross each other.
+  for (let i = 0; i < walls.length; i++) {
+    for (let j = i + 1; j < walls.length; j++) {
+      const point = segmentIntersection(walls[i], walls[j]);
+      if (!point) continue;
+      const node = nodeAt(point);
+      for (const index of [i, j]) {
+        if (stops[index].some((stop) => stop.node === node)) continue;
+        stops[index].push({ t: nearestPointOnSegment(point, walls[index]).t, node });
+      }
     }
-
-    const next = nextEdgeCW(nodes, prev, current);
-    if (next === -1) break; // dead end
-
-    prev = current;
-    current = next;
-
-    // Also check simple cycle closure
-    if (current === startFrom && face.length > 2) {
-      face.push(current);
-      break;
-    }
-
-    iters++;
   }
 
-  return face;
+  const edges = new Map<string, string[]>();
+  stops.forEach((list, i) => {
+    list.sort((a, b) => a.t - b.t);
+    for (let k = 1; k < list.length; k++) {
+      const a = list[k - 1].node;
+      const b = list[k].node;
+      if (a === b) continue;
+      const key = edgeKey(a, b);
+      const owners = edges.get(key);
+      if (owners) {
+        if (!owners.includes(walls[i].id)) owners.push(walls[i].id);
+        continue;
+      }
+      edges.set(key, [walls[i].id]);
+      nodes[a].neighbors.push(b);
+      nodes[b].neighbors.push(a);
+    }
+  });
+
+  return { nodes, edges };
 }
 
-// ---------------------------------------------------------------------------
-// Cycle filtering
-// ---------------------------------------------------------------------------
+/** Drop walls that lead nowhere; they never bound a room. */
+function pruneDeadEnds(nodes: Node[]): void {
+  const queue = nodes.flatMap((node, i) => (node.neighbors.length === 1 ? [i] : []));
+  while (queue.length) {
+    const index = queue.pop()!;
+    const [next] = nodes[index].neighbors;
+    if (next === undefined) continue;
+    nodes[index].neighbors = [];
+    nodes[next].neighbors = nodes[next].neighbors.filter((n) => n !== index);
+    if (nodes[next].neighbors.length === 1) queue.push(next);
+  }
+}
 
-/**
- * Compute the signed area of a polygon defined by node indices.
- * Positive = CCW, Negative = CW.
- */
-function signedArea(nodes: GraphNode[], face: number[]): number {
+export function signedArea(points: Point[]): number {
   let area = 0;
-  const n = face.length;
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    const a = nodes[face[i]].position;
-    const b = nodes[face[j]].position;
-    area += a.x * b.y - b.x * a.y;
+  for (let i = 0; i < points.length; i++) {
+    const next = points[(i + 1) % points.length];
+    area += points[i].x * next.y - next.x * points[i].y;
   }
   return area / 2;
 }
 
-/**
- * Convert a face (list of node ids, possibly with repeated start/end)
- * to a canonical key for deduplication.
- */
-function faceKey(face: number[]): string {
-  // Remove trailing duplicate of the first node if present
-  let cleaned = face;
-  if (cleaned.length > 1 && cleaned[cleaned.length - 1] === cleaned[0]) {
-    cleaned = cleaned.slice(0, -1);
-  }
-
-  // Rotate to start at the smallest node id for canonical form
-  const minVal = Math.min(...cleaned);
-  const minIdx = cleaned.indexOf(minVal);
-  const rotated = [...cleaned.slice(minIdx), ...cleaned.slice(0, minIdx)];
-
-  return rotated.join(',');
+/** Remove vertices that sit on a straight run. */
+function withoutCollinear(points: Point[]): Point[] {
+  const kept = points.filter((point, i) => {
+    const before = vec.sub(point, points[(i - 1 + points.length) % points.length]);
+    const after = vec.sub(points[(i + 1) % points.length], point);
+    const scale = vec.length(before) * vec.length(after);
+    return scale > 0 && Math.abs(vec.cross(before, after)) / scale > 1e-4;
+  });
+  return kept.length >= 3 ? kept : points;
 }
 
-// ---------------------------------------------------------------------------
-// Wall id lookup
-// ---------------------------------------------------------------------------
-
 /**
- * Given a face (cycle of node indices) and the original wall-to-node mapping,
- * find which wall ids form the boundary of that face.
- */
-function faceWallIds(
-  face: number[],
-  wallNodePairs: Array<[number, number]>,
-  walls: Array<{ id: string }>,
-): string[] {
-  const ids: string[] = [];
-  const cleaned =
-    face.length > 1 && face[face.length - 1] === face[0]
-      ? face.slice(0, -1)
-      : face;
-
-  for (let i = 0; i < cleaned.length; i++) {
-    const a = cleaned[i];
-    const b = cleaned[(i + 1) % cleaned.length];
-
-    for (let w = 0; w < wallNodePairs.length; w++) {
-      const [na, nb] = wallNodePairs[w];
-      if ((na === a && nb === b) || (na === b && nb === a)) {
-        if (!ids.includes(walls[w].id)) {
-          ids.push(walls[w].id);
-        }
-        break;
-      }
-    }
-  }
-
-  return ids;
-}
-
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
-
-/**
- * Detect enclosed rooms formed by walls.
+ * Detect the enclosed rooms formed by a set of walls, smallest first.
  *
- * Algorithm overview:
- *   1. Build a planar graph by merging nearby wall endpoints.
- *   2. Sort each node's adjacency list by outgoing edge angle.
- *   3. For every directed edge, trace the minimal clockwise face.
- *   4. Deduplicate and filter faces (discard the outer boundary which
- *      has negative signed area, and degenerate faces with < 3 edges).
- *
- * @param walls Array of walls defined by id and centerline endpoints.
- * @returns Detected rooms, each with the list of contributing wall ids,
- *          the room polygon, and its area.
+ * Every directed edge of the wall graph belongs to exactly one face. Walking
+ * them this way leaves the interior ones with a positive signed area and the
+ * outside of each building with a negative one.
  */
-export function detectRooms(
-  walls: Array<{ id: string; start: Point; end: Point }>,
-): Array<{ wallIds: string[]; polygon: Point[]; area: number }> {
-  if (walls.length === 0) return [];
-
-  // 1. Build the planar graph
-  const { nodes, wallNodePairs } = buildNodes(walls);
-
-  // Only nodes with degree >= 2 can participate in cycles
-  // (but we still need the full graph for traversal, so we don't prune).
-
-  // 2. Sort neighbors by angle
-  sortNeighborsByAngle(nodes);
-
-  // 3. Trace all minimal faces
-  const visitedEdges = new Set<string>();
-  const uniqueFaces = new Map<string, number[]>();
+export function detectRooms(walls: RoomWall[]): DetectedRoom[] {
+  if (walls.length < 2) return [];
+  const { nodes, edges } = buildGraph(walls);
+  pruneDeadEnds(nodes);
 
   for (const node of nodes) {
-    for (const neighbor of node.neighbors) {
-      const edgeKey = `${node.id}->${neighbor}`;
-      if (visitedEdges.has(edgeKey)) continue;
+    const angleTo = (index: number) => vec.angle(vec.sub(nodes[index].position, node.position));
+    node.neighbors.sort((a, b) => angleTo(a) - angleTo(b));
+  }
 
-      const face = traceFace(nodes, node.id, neighbor);
+  const visited = new Set<string>();
+  const rooms: DetectedRoom[] = [];
 
-      // Mark all directed edges in this face as visited
-      for (let i = 0; i < face.length - 1; i++) {
-        visitedEdges.add(`${face[i]}->${face[i + 1]}`);
+  nodes.forEach((node, from) => {
+    for (const to of node.neighbors) {
+      if (visited.has(`${from}>${to}`)) continue;
+
+      const face: number[] = [];
+      let previous = from;
+      let current = to;
+      while (!visited.has(`${previous}>${current}`)) {
+        visited.add(`${previous}>${current}`);
+        face.push(previous);
+        const { neighbors } = nodes[current];
+        const back = neighbors.indexOf(previous);
+        const next = neighbors[(back - 1 + neighbors.length) % neighbors.length];
+        previous = current;
+        current = next;
       }
+      if (face.length < 3) continue;
 
-      // Clean the face: remove the trailing duplicate start node
-      let cleaned = face;
-      if (cleaned.length > 1 && cleaned[cleaned.length - 1] === cleaned[0]) {
-        cleaned = cleaned.slice(0, -1);
-      }
+      const outline = face.map((index) => nodes[index].position);
+      const area = signedArea(outline);
+      if (area < MIN_FACE_AREA) continue;
 
-      // Must be at least a triangle
-      if (cleaned.length < 3) continue;
-
-      const key = faceKey(cleaned);
-      if (!uniqueFaces.has(key)) {
-        uniqueFaces.set(key, cleaned);
-      }
+      const wallIds = new Set<string>();
+      face.forEach((index, i) => {
+        edges.get(edgeKey(index, face[(i + 1) % face.length]))?.forEach((id) => wallIds.add(id));
+      });
+      rooms.push({
+        wallIds: [...wallIds],
+        polygon: withoutCollinear(outline).map((point) => ({ ...point })),
+        area,
+      });
     }
-  }
+  });
 
-  // 4. Filter faces
-  const rooms: Array<{ wallIds: string[]; polygon: Point[]; area: number }> =
-    [];
-
-  for (const [, face] of uniqueFaces) {
-    const sa = signedArea(nodes, face);
-
-    // Discard the outer boundary (largest CW face = most negative area)
-    // and degenerate zero-area faces.
-    if (sa >= 0) continue; // CCW faces are outer boundaries in our CW tracing
-    // CW faces (negative signed area) are the interior rooms.
-
-    const area = Math.abs(sa);
-
-    // Discard tiny faces likely caused by floating-point noise
-    if (area < 0.01) continue;
-
-    const polygon = face.map((idx) => ({
-      x: nodes[idx].position.x,
-      y: nodes[idx].position.y,
-    }));
-
-    const wallIds = faceWallIds(face, wallNodePairs, walls);
-
-    rooms.push({ wallIds, polygon, area });
-  }
-
-  // Sort by area ascending (smallest rooms first) for deterministic output
-  rooms.sort((a, b) => a.area - b.area);
-
-  return rooms;
+  return rooms.sort((a, b) => a.area - b.area);
 }

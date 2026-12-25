@@ -1,5 +1,5 @@
 import { getMaterialPreset, glazingPresets } from '@/types/materials';
-import { parseRgbColor } from '@/utils/colors';
+import { parseRgbColor, tintOnPaper } from '@/utils/colors';
 import type { Point } from '@/types/geometry';
 import type { Wall, Door, Window, Room, FurnitureItem, Stair } from '@/types/elements';
 import { wallToPolygon } from '@/engine/geometry/wall-thickness';
@@ -108,18 +108,6 @@ function adjustBrightness(hex: string, factor: number): string {
   const [r, g, b] = parseRgbColor(hex);
   const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
   return `rgb(${clamp(r * factor)},${clamp(g * factor)},${clamp(b * factor)})`;
-}
-
-/**
- * Parse an rgba(...) string and return a solid hex-ish rgb string.
- * Falls back to the input if parsing fails.
- */
-function solidifyColor(color: string): string {
-  const match = color.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
-  if (match) {
-    return `rgb(${match[1]},${match[2]},${match[3]})`;
-  }
-  return color;
 }
 
 // ---------------------------------------------------------------------------
@@ -461,7 +449,7 @@ export function generateIsometricView(
 
     faces.push({
       points: projectedPoints,
-      color: solidifyColor(room.color),
+      color: tintOnPaper(room.color),
       depth: averageDepth(depthPts, rotationDeg, elevationDeg),
       type: 'floor',
     });

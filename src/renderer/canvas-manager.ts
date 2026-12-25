@@ -10,7 +10,8 @@ export class CanvasManager {
   private height: number = 0;
   private resizeObserver: ResizeObserver;
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** `onResize` runs after the backing store was resized, which also clears it. */
+  constructor(canvas: HTMLCanvasElement, onResize?: () => void) {
     this.canvas = canvas;
 
     const ctx = canvas.getContext('2d');
@@ -22,6 +23,7 @@ export class CanvasManager {
     // Set up a ResizeObserver so we react to layout changes automatically.
     this.resizeObserver = new ResizeObserver(() => {
       this.handleResize();
+      onResize?.();
     });
     this.resizeObserver.observe(this.canvas);
 

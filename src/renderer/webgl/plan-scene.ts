@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import polygonClipping from 'polygon-clipping';
 import type { Polygon } from 'polygon-clipping';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { detectRooms } from '@/engine/geometry/room-detection';
+import { detectRooms, signedArea } from '@/engine/geometry/room-detection';
+import { cornerPatches } from '@/engine/geometry/wall-outline';
 import type { PlanModel } from '@/engine/geometry/plan-model';
 import type { Point } from '@/types/geometry';
 import type { Door, FurnitureItem, Window } from '@/types/elements';
 import { generateIsometricView } from '@/engine/views/isometric';
-import { parseRgbColor } from '@/utils/colors';
+import { parseRgbColor, tintOnPaper } from '@/utils/colors';
 import { modelAssets } from '@/library/model-assets';
 import { getMaterialPreset, glazingPresets } from '@/types/materials';
 import type { GlazingMaterial, MaterialId } from '@/types/materials';
@@ -322,6 +323,35 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough?
     }
   }
 
+  // Wall boxes stop at the corner point, which leaves a notch on the outside of every bend.
+  const standing = plan.walls.filter((wall) => wall.visible && wall.height > 0 && wall.thickness > 0);
+  for (const [index, patches] of cornerPatches(standing)) {
+    const wall = standing[index];
+    for (const patch of patches) {
+      // The pieces on the inside of a bend are already covered by the walls.
+      if (signedArea(patch) <= 1e-6) continue;
+      const shape = new THREE.Shape(patch.map(({ x, y }) => new THREE.Vector2(x, -y)));
+      const post = (bottom: number, top: number, material: THREE.MeshStandardMaterial) => {
+        const geometry = new THREE.ExtrudeGeometry(shape, { depth: top - bottom, bevelEnabled: false });
+        const tile = material.userData.uvScale as number | null;
+        const uv = geometry.attributes.uv;
+        if (tile) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * tile, uv.getY(i) * tile);
+        const object = mesh(group, geometry, material);
+        object.rotation.x = -Math.PI / 2;
+        object.position.y = bottom;
+        mark(object, wall.id);
+        return object;
+      };
+      post(0, wall.height, surface(wall.fillColor ?? '#d3d3d3', wall.fillPattern, true, wall.material));
+      if (wall.height > CUTAWAY_HEIGHT) {
+        const cap = post(CUTAWAY_HEIGHT - 0.003, CUTAWAY_HEIGHT, surface(wall.fillColor ?? '#d3d3d3', 'solid', false, wall.material));
+        cap.visible = false;
+        cap.castShadow = false;
+        wallCaps.push(cap);
+      }
+    }
+  }
+
   const floorCuts = walkthrough?.stairs.filter((link) => link.upper.floor.id === plan.floor.id).map((link) => link.outline) ?? [];
   const ceilingCuts = walkthrough?.stairs.filter((link) => link.lower.floor.id === plan.floor.id).map((link) => link.outline) ?? [];
   if (walkthrough) {
@@ -329,7 +359,7 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough?
     const heights = new Map(walls.map((wall) => [wall.id, wall.height]));
     const plaster = surface('#f2ebe1');
     plaster.emissive.set('#cec5b8');
-    plaster.emissiveIntensity = 0.20;
+    plaster.emissiveIntensity = 0.62;
     for (const room of detectRooms(walls)) {
       const height = Math.min(plan.floor.height || 3, ...room.wallIds.map((id) => heights.get(id) ?? Infinity));
       const shapes = floorShapes(room.polygon, ceilingCuts, 1);
@@ -346,7 +376,7 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough?
     const shapes = floorShapes(room.polygon, floorCuts, -1);
     if (!shapes.length) continue;
     const geometry = new THREE.ShapeGeometry(shapes);
-    const material = surface(room.color, room.fillPattern, false, room.material ?? plan.floor.material);
+    const material = surface(tintOnPaper(room.color), room.fillPattern, false, room.material ?? plan.floor.material);
     const tile = material.userData.uvScale as number | null;
     if (tile) {
       const uv = geometry.attributes.uv;
@@ -428,7 +458,7 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough?
       void loadAsset(model.file).then((asset) => {
         if (!active) return;
         const instance = asset.clone();
-        instance.scale.set(width, height, depth);
+        instance.scale.set(item.flipped ? -width : width, height, depth);
         holder.remove(fallback);
         geometries.delete(fallback.geometry);
         fallback.geometry.dispose();

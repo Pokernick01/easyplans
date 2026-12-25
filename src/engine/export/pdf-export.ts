@@ -1,254 +1,122 @@
 import type { jsPDF } from 'jspdf';
+import type { DrawnShape, SubPath, TextShape, VectorContext } from './vector-context';
 
-// ---------------------------------------------------------------------------
-// PDF Export
-// ---------------------------------------------------------------------------
+/** Millimeters in a typographic point. */
+const POINT = 25.4 / 72;
+const CAPS = { butt: 0, round: 1, square: 2 } as const;
+const JOINS = { miter: 0, round: 1, bevel: 2 } as const;
 
-export interface PDFExportOptions {
-  /** Paper size. */
-  paperSize: 'A4' | 'A3' | 'Letter';
-  /** Project name displayed in the title block. */
-  projectName: string;
-  /** Author name displayed in the title block. */
-  author: string;
-  /** Scale string (e.g. "1:100") displayed in the title block. */
-  scale: string;
-  mmPerMeter: number | null;
-  includeTitleBlock: boolean;
-  /** Date string displayed in the title block. */
-  date: string;
-  /** Page orientation. */
-  orientation: 'portrait' | 'landscape';
-}
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-const TITLE_BLOCK_HEIGHT_MM = 20; // mm
-const BORDER_MARGIN_MM = 10; // mm
-const DPI = 300; // target resolution for the raster content
-const MM_PER_INCH = 25.4;
-
-// ---------------------------------------------------------------------------
-// Paper dimensions (mm)
-// ---------------------------------------------------------------------------
-
-function getPaperDimensions(
-  paperSize: 'A4' | 'A3' | 'Letter',
-  orientation: 'portrait' | 'landscape',
-): { width: number; height: number } {
-  let w: number;
-  let h: number;
-
-  switch (paperSize) {
-    case 'A4':
-      w = 210;
-      h = 297;
-      break;
-    case 'A3':
-      w = 297;
-      h = 420;
-      break;
-    case 'Letter':
-      w = 215.9;
-      h = 279.4;
-      break;
-  }
-
-  if (orientation === 'landscape') {
-    return { width: h, height: w };
-  }
-  return { width: w, height: h };
-}
-
-export function getPrintScale(scale: string): number | null {
-  const ratio = /^1:(\d+(?:\.\d+)?)$/.exec(scale.trim());
-  const denominator = ratio ? Number(ratio[1]) : 0;
-  return Number.isFinite(denominator) && denominator > 0 ? 1000 / denominator : null;
-}
-
-export function getPDFLayout(options: Pick<PDFExportOptions, 'paperSize' | 'orientation' | 'includeTitleBlock' | 'mmPerMeter'>) {
-  const page = getPaperDimensions(options.paperSize, options.orientation);
-  const x = BORDER_MARGIN_MM + 2;
-  const y = BORDER_MARGIN_MM + 2;
-  const titleHeight = options.includeTitleBlock ? TITLE_BLOCK_HEIGHT_MM : 0;
-  const scaleHeight = options.mmPerMeter ? 10 : 0;
-  const width = page.width - 2 * x;
-  const height = page.height - 2 * y - titleHeight - scaleHeight;
-  return { page, x, y, width, height, pixelsPerMM: DPI / MM_PER_INCH };
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Draw a scale bar onto the PDF page.
- * Shows 1-meter increments.
- */
-function drawScaleBar(
-  doc: jsPDF,
-  x: number,
-  y: number,
-  scaleFactor: number,
-  segments: number,
-): void {
-  const segmentWidthMM = scaleFactor; // 1 meter in mm at the given scale
-
-  doc.setDrawColor(51, 51, 51);
-  doc.setLineWidth(0.3);
-
-  for (let i = 0; i < segments; i++) {
-    const sx = x + i * segmentWidthMM;
-
-    // Alternating black/white fills
-    if (i % 2 === 0) {
-      doc.setFillColor(51, 51, 51);
-    } else {
-      doc.setFillColor(255, 255, 255);
+function trace(doc: jsPDF, path: SubPath[]): void {
+  for (const { start, segments, closed } of path) {
+    doc.moveTo(start.x, start.y);
+    for (const { c1, c2, to, straight } of segments) {
+      if (straight) doc.lineTo(to.x, to.y);
+      else doc.curveTo(c1.x, c1.y, c2.x, c2.y, to.x, to.y);
     }
-
-    doc.rect(sx, y, segmentWidthMM, 3, 'FD');
-
-    // Label
-    doc.setFontSize(6);
-    doc.setTextColor(51, 51, 51);
-    doc.text(`${i}`, sx, y + 5.5);
+    if (closed) doc.close();
   }
-
-  // End label
-  doc.text(`${segments} m`, x + segments * segmentWidthMM, y + 5.5);
 }
 
-/**
- * Draw the title block at the bottom of the page.
- */
-function drawTitleBlock(
-  doc: jsPDF,
-  pageWidth: number,
-  pageHeight: number,
-  options: PDFExportOptions,
-): void {
-  const blockX = BORDER_MARGIN_MM;
-  const blockY = pageHeight - BORDER_MARGIN_MM - TITLE_BLOCK_HEIGHT_MM;
-  const blockWidth = pageWidth - BORDER_MARGIN_MM * 2;
-
-  // Block border
-  doc.setDrawColor(51, 51, 51);
-  doc.setLineWidth(0.5);
-  doc.rect(blockX, blockY, blockWidth, TITLE_BLOCK_HEIGHT_MM);
-
-  // Column dividers
-  const col1 = blockX + blockWidth * 0.35;
-  const col2 = blockX + blockWidth * 0.55;
-  const col3 = blockX + blockWidth * 0.75;
-
-  doc.setLineWidth(0.2);
-  doc.line(col1, blockY, col1, blockY + TITLE_BLOCK_HEIGHT_MM);
-  doc.line(col2, blockY, col2, blockY + TITLE_BLOCK_HEIGHT_MM);
-  doc.line(col3, blockY, col3, blockY + TITLE_BLOCK_HEIGHT_MM);
-
-  doc.setTextColor(80, 80, 80);
-
-  // Column 1: Project name
-  doc.setFontSize(7);
-  doc.text('PROJECT', blockX + 3, blockY + 5);
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'bold');
-  doc.text(options.projectName, blockX + 3, blockY + 13);
-
-  // Column 2: Author
-  doc.setFontSize(7);
-  doc.setFont('helvetica', 'normal');
-  doc.text('AUTHOR', col1 + 3, blockY + 5);
-  doc.setFontSize(9);
-  doc.text(options.author, col1 + 3, blockY + 13);
-
-  // Column 3: Date
-  doc.setFontSize(7);
-  doc.text('DATE', col2 + 3, blockY + 5);
-  doc.setFontSize(9);
-  doc.text(options.date, col2 + 3, blockY + 13);
-
-  // Column 4: Scale
-  doc.setFontSize(7);
-  doc.text('SCALE', col3 + 3, blockY + 5);
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'bold');
-  doc.text(options.scale, col3 + 3, blockY + 13);
-  doc.setFont('helvetica', 'normal');
+/** Write signs the built-in PDF fonts lack with the closest ones they have. */
+function plainText(text: string): string {
+  return text.replace(/[‘’′]/g, "'").replace(/[“”″]/g, '"').replace(/[–—−]/g, '-').replace(/…/g, '...').replace(/\s/g, ' ');
 }
 
-// ---------------------------------------------------------------------------
-// Main export function
-// ---------------------------------------------------------------------------
-
-/**
- * Export a rendered floor plan (or any view) to a PDF file download.
- *
- * @param renderFn  A callback that draws the plan content onto the provided
- *                  canvas context within the given (width, height) area.
- * @param options   Export options (paper size, metadata for title block).
- */
-export async function exportToPDF(
-  renderFn: (ctx: CanvasRenderingContext2D, width: number, height: number) => void,
-  options: PDFExportOptions,
-): Promise<void> {
-  const { jsPDF } = await import('jspdf');
-  // --- 1. Create jsPDF instance ---
-  const doc = new jsPDF({
-    orientation: options.orientation === 'landscape' ? 'l' : 'p',
-    unit: 'mm',
-    compress: true,
-    format: options.paperSize.toLowerCase(),
-  });
-
-  const layout = getPDFLayout(options);
-  const { width: pageWidth, height: pageHeight } = layout.page;
-  const mmPerMeter = options.mmPerMeter;
-
-  // --- 3. Draw page border ---
-  doc.setDrawColor(51, 51, 51);
-  doc.setLineWidth(0.5);
-  doc.rect(
-    BORDER_MARGIN_MM,
-    BORDER_MARGIN_MM,
-    pageWidth - BORDER_MARGIN_MM * 2,
-    pageHeight - BORDER_MARGIN_MM * 2,
-  );
-
-  if (options.includeTitleBlock) drawTitleBlock(doc, pageWidth, pageHeight, options);
-
-  if (mmPerMeter) {
-    const segments = Math.min(5, Math.floor((layout.width - 16) / mmPerMeter));
-    if (segments > 0) {
-      drawScaleBar(doc, layout.x + 3, layout.y + layout.height + 2, mmPerMeter, segments);
-    }
-  }
-
+/** Scripts that the built-in fonts cannot write, such as Greek or Chinese, go in as a small picture. */
+function writeAsPicture(doc: jsPDF, { text, at, angle, size, weight, family, align, paint }: TextShape): void {
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(layout.width * layout.pixelsPerMM);
-  canvas.height = Math.round(layout.height * layout.pixelsPerMM);
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) throw new Error('No 2D context for text');
+  const font = `${weight} 100px ${family}`;
+  ctx.font = font;
+  const reach = (ctx.measureText(text).width / 100 + 1) * size;
+  const pixelsPerMM = Math.min(24, 3000 / (reach * 2));
+  canvas.width = canvas.height = Math.ceil(reach * 2 * pixelsPerMM);
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(angle);
+  ctx.scale((size * pixelsPerMM) / 100, (size * pixelsPerMM) / 100);
+  ctx.font = font;
+  ctx.textAlign = align;
+  ctx.fillStyle = paint.color;
+  ctx.fillText(text, 0, 0);
+  doc.addImage(canvas, 'PNG', at.x - reach, at.y - reach, reach * 2, reach * 2, undefined, 'FAST');
+}
 
-  // White background
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+function write(doc: jsPDF, shape: TextShape): void {
+  const text = plainText(shape.text);
+  if (/[^\u0020-\u007e\u00a0-\u00ff]/.test(text)) {
+    writeAsPicture(doc, shape);
+    return;
+  }
+  const { at, angle, size, bold, align, paint } = shape;
+  doc.setFont('helvetica', bold ? 'bold' : 'normal');
+  doc.setFontSize(size / POINT);
+  doc.setTextColor(paint.color);
+  const width = doc.getStringUnitWidth(text) * size;
+  const back = align === 'center' ? width / 2 : align === 'right' ? width : 0;
+  doc.text(text, at.x - Math.cos(angle) * back, at.y - Math.sin(angle) * back, { angle: (-angle * 180) / Math.PI });
+}
 
-  // --- 6. Render plan content ---
-  renderFn(ctx, canvas.width, canvas.height);
+function draw(doc: jsPDF, shape: DrawnShape): void {
+  if (shape.kind === 'image') {
+    doc.addImage(shape.image, 'PNG', shape.x, shape.y, shape.width, shape.height, undefined, 'FAST');
+  } else if (shape.kind === 'text') {
+    write(doc, shape);
+  } else {
+    const { path, fill, stroke } = shape;
+    if (fill) {
+      doc.setFillColor(fill.color);
+      trace(doc, path);
+      if (fill.evenOdd) doc.fillEvenOdd();
+      else doc.fill();
+    }
+    if (stroke) {
+      doc.setDrawColor(stroke.color);
+      doc.setLineWidth(stroke.width);
+      doc.setLineCap(CAPS[stroke.cap]);
+      doc.setLineJoin(JOINS[stroke.join]);
+      doc.setLineDashPattern(stroke.dash, 0);
+      trace(doc, path);
+      doc.stroke();
+    }
+  }
+}
 
-  // Keep the same pixels-per-millimeter conversion used by the plan renderer.
-  doc.addImage(
-    canvas, 'PNG', layout.x, layout.y,
-    canvas.width / layout.pixelsPerMM, canvas.height / layout.pixelsPerMM,
-    undefined, 'FAST',
-  );
+const alphaOf = (shape: DrawnShape) =>
+  shape.kind === 'text' ? shape.paint.alpha : shape.kind === 'path' ? (shape.fill ?? shape.stroke)!.alpha : 1;
 
-  // --- 8. Save PDF ---
-  const safeName = options.projectName.replace(/[^a-zA-Z0-9_\-\s]/g, '').replace(/\s+/g, '_').slice(0, 200) || 'project';
-  const filename = `${safeName}.pdf`;
-  doc.save(filename);
+/** Write recorded pages, measured in millimeters, as one PDF with real lines and text. */
+export async function toPDF(
+  pages: VectorContext[], page: { width: number; height: number }, info: { title: string; author: string; language: 'en' | 'es' },
+): Promise<Blob> {
+  const { jsPDF, GState } = await import('jspdf');
+  const orientation = page.width > page.height ? 'l' : 'p';
+  const format = [page.width, page.height];
+  const doc = new jsPDF({ orientation, unit: 'mm', compress: true, format });
+  doc.setProperties({ title: info.title, author: info.author, creator: 'EasyPlans' });
+  doc.setLanguage(info.language);
+
+  let alpha = 1;
+  pages.forEach(({ shapes }, index) => {
+    if (index) doc.addPage(format, orientation);
+    // Every page starts opaque.
+    alpha = index ? -1 : 1;
+    for (const shape of shapes) {
+      const next = Math.round(alphaOf(shape) * 1000) / 1000;
+      if (next !== alpha) {
+        alpha = next;
+        doc.setGState(new GState({ opacity: alpha, 'stroke-opacity': alpha }));
+      }
+      if (shape.clips.length) doc.saveGraphicsState();
+      for (const clip of shape.clips) {
+        trace(doc, clip.path);
+        if (clip.evenOdd) doc.clipEvenOdd();
+        else doc.clip();
+        doc.discardPath();
+      }
+      draw(doc, shape);
+      if (shape.clips.length) doc.restoreGraphicsState();
+    }
+  });
+  return doc.output('blob');
 }

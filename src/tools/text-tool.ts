@@ -1,59 +1,35 @@
 import type { Point } from '@/types/geometry';
-import type { BaseTool } from './base-tool';
+import { BaseTool } from './base-tool';
+import { activeFloor, snapCursor } from './tool-context';
 import { useProjectStore } from '@/store/project-store';
 import { useUIStore } from '@/store/ui-store';
+import { t } from '@/utils/i18n';
 
-/**
- * Text placement tool.
- *
- * Click anywhere on the canvas to place a text label with a default value.
- * The user can then edit the text content via the properties panel.
- */
-export class TextTool implements BaseTool {
+/** Drops a text label and opens it for typing right away. */
+export class TextTool extends BaseTool {
   readonly name = 'text';
   readonly cursor = 'text';
 
-  onActivate(): void {
-    useUIStore.getState().setToolState('idle');
+  onMouseMove(world: Point, _screen: Point, event: MouseEvent): void {
+    this.snap = snapCursor(world, { altKey: event.altKey });
   }
 
-  onDeactivate(): void {
-    // Nothing to clean up.
-  }
-
-  onMouseDown(worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
-    const project = useProjectStore.getState();
-    const ui = useUIStore.getState();
-    const floorIndex = project.project.activeFloorIndex;
-
-    project.addText({
-      floorIndex,
+  onMouseDown(world: Point, _screen: Point, event: MouseEvent): void {
+    const { point } = snapCursor(world, { altKey: event.altKey });
+    const id = useProjectStore.getState().addText({
+      floorIndex: activeFloor().index,
       locked: false,
       visible: true,
-      position: { x: worldPos.x, y: worldPos.y },
-      text: 'Text',
-      fontSize: 14,
-      fontFamily: 'sans-serif',
-      color: '#ffffff',
+      position: point,
+      text: t('text.default'),
+      fontSize: 20,
+      fontFamily: '"DM Sans", sans-serif',
+      color: '#2c2c2c',
       rotation: 0,
     });
-
-    ui.markDirty();
-  }
-
-  onMouseMove(_worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
-    // No preview needed for text placement.
-  }
-
-  onMouseUp(_worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
-    // Nothing to do on mouse-up.
-  }
-
-  onKeyDown(_event: KeyboardEvent): void {
-    // No keyboard shortcuts for this tool.
-  }
-
-  getPreview(): { type: string; data: unknown } | null {
-    return null;
+    const ui = useUIStore.getState();
+    ui.setTool('select');
+    ui.select([id]);
+    ui.setEditing(id, true);
   }
 }

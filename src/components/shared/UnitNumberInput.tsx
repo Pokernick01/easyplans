@@ -1,107 +1,85 @@
-import { useCallback, useState, useEffect, useId } from 'react';
+import { useId, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { useProjectStore } from '@/store/project-store.ts';
-import {
-  metersToUnit,
-  unitToMeters,
-  unitDecimals,
-  unitStep,
-  UNIT_LABELS,
-  type DisplayUnit,
-} from '@/utils/units.ts';
-
-// ---------------------------------------------------------------------------
-// UnitNumberInput — a NumberInput that auto-converts between meters and
-// the project's display unit
-// ---------------------------------------------------------------------------
+import { formatInUnit, metersToUnit, parseLength, UNIT_LABELS, unitDecimals, unitStep, unitToMeters } from '@/utils/units.ts';
 
 interface UnitNumberInputProps {
   label: string;
-  /** Value in METERS (internal). */
-  value: number;
-  /** Called with the new value in METERS. */
+  /** Value in meters, or null when a selection has several different values. */
+  value: number | null;
+  /** Called with the new value in meters. */
   onChange: (meters: number) => void;
-  /** Min/max in METERS. Converted to display unit for the input. */
+  /** Limits in meters. */
   min?: number;
   max?: number;
-  /** Override step (in display units). If not set, uses a sensible default. */
-  step?: number;
   disabled?: boolean;
+  /** Label and field side by side in a toolbar. */
+  inline?: boolean;
 }
 
-export function UnitNumberInput({
-  label,
-  value,
-  onChange,
-  min,
-  max,
-  step: stepOverride,
-  disabled = false,
-}: UnitNumberInputProps) {
+/**
+ * A length in the project's unit. It also takes other units and feet with
+ * inches (`350cm`, `12'6"`), and the arrow keys step it.
+ */
+export function UnitNumberInput({ label, value, onChange, min = -Infinity, max = Infinity, disabled = false, inline = false }: UnitNumberInputProps) {
   const inputId = useId();
-  const displayUnit: DisplayUnit = useProjectStore((s) => s.project.displayUnit) || 'm';
+  const unit = useProjectStore((s) => s.project.displayUnit);
+  const [draft, setDraft] = useState<string | null>(null);
 
-  const dec = unitDecimals(displayUnit);
-  const uLabel = UNIT_LABELS[displayUnit];
-  const stpVal = stepOverride ?? unitStep(displayUnit);
+  const shown = value === null ? ''
+    : unit === 'ft-in' ? formatInUnit(value, unit)
+    : Number(metersToUnit(value, unit).toFixed(unitDecimals(unit))).toString();
 
-  // Convert meters -> display unit
-  const displayValue = metersToUnit(value, displayUnit);
-  const displayMin = min !== undefined ? metersToUnit(min, displayUnit) : undefined;
-  const displayMax = max !== undefined ? metersToUnit(max, displayUnit) : undefined;
+  function apply(meters: number) {
+    const next = Math.min(max, Math.max(min, meters));
+    if (value === null || Math.abs(next - value) > 1e-9) onChange(next);
+  }
 
-  const [localValue, setLocalValue] = useState(
-    Number(displayValue.toFixed(dec)).toString(),
-  );
-
-  useEffect(() => {
-    setLocalValue(Number(displayValue.toFixed(dec)).toString());
-  }, [displayValue, dec]);
-
-  const commit = useCallback(() => {
-    let num = parseFloat(localValue);
-    if (isNaN(num)) {
-      setLocalValue(Number(displayValue.toFixed(dec)).toString());
-      return;
+  function commit() {
+    if (draft !== null && draft !== shown) {
+      const meters = parseLength(draft, unit);
+      if (meters !== null) apply(meters);
     }
-    if (displayMin !== undefined) num = Math.max(displayMin, num);
-    if (displayMax !== undefined) num = Math.min(displayMax, num);
-    setLocalValue(num.toString());
-    // Convert back to meters
-    const meters = unitToMeters(num, displayUnit);
-    if (Math.abs(meters - value) > 1e-9) {
-      onChange(meters);
+    setDraft(null);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Enter') {
+      commit();
+      event.currentTarget.select();
+    } else if (event.key === 'Escape' && draft !== null) {
+      event.stopPropagation();
+      setDraft(null);
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      const current = (draft === null ? null : parseLength(draft, unit)) ?? value;
+      if (current === null) return;
+      event.preventDefault();
+      const step = unitToMeters(unitStep(unit), unit) * (event.shiftKey ? 10 : 1);
+      apply(current + (event.key === 'ArrowUp' ? step : -step));
+      setDraft(null);
     }
-  }, [localValue, displayValue, dec, displayMin, displayMax, displayUnit, value, onChange]);
+  }
 
   return (
-    <div className="flex items-center justify-between gap-2 py-1">
-      <label
-        htmlFor={inputId}
-        className="text-xs shrink-0"
-        style={{ color: '#6b6560' }}
-      >
-        {label}
-      </label>
-      <div className="flex items-center gap-1 shrink-0">
+    <div className={`ep-field${inline ? ' is-inline' : ''}`}>
+      <label htmlFor={inputId}>{label}</label>
+      <span className="ep-field-value">
         <input
           id={inputId}
-          type="number"
-          value={localValue}
-          onChange={(e) => setLocalValue(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') commit();
-          }}
+          type="text"
+          inputMode={unit === 'ft-in' ? 'text' : 'decimal'}
+          autoComplete="off"
+          className="ep-input"
+          value={draft ?? shown}
+          placeholder={value === null ? '–' : undefined}
           disabled={disabled}
-          min={displayMin}
-          max={displayMax}
-          step={stpVal}
-          className="ep-input w-[4.5rem] px-2 py-1 text-xs text-right rounded"
+          onFocus={(event) => event.currentTarget.select()}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commit}
+          onKeyDown={onKeyDown}
         />
-        <span className="text-xs shrink-0" style={{ color: '#6b6560', minWidth: '1rem' }}>
-          {uLabel}
-        </span>
-      </div>
+        <span className="ep-field-unit">{unit === 'ft-in' ? '' : UNIT_LABELS[unit]}</span>
+      </span>
     </div>
   );
 }

@@ -1,139 +1,148 @@
-import type { Point } from '@/types/geometry';
-import type { BaseTool } from './base-tool';
+import type { Line, Point } from '@/types/geometry';
+import type { StampDefinition } from '@/types/library';
+import { BaseTool } from './base-tool';
+import type { Readout, ToolPreview } from './base-tool';
+import { activeFloor, pixels, snapCursor, snapStep } from './tool-context';
+import { placeAgainstWall, standsAgainstWall } from '@/engine/geometry/furniture-placement';
+import { snapBoxToWalls } from '@/engine/snapping/object-snap';
 import { useProjectStore } from '@/store/project-store';
 import { useUIStore } from '@/store/ui-store';
-import { findBestSnap } from '@/engine/math/snap';
 import { getStampById } from '@/library/index';
-import { SNAP_THRESHOLD } from '@/utils/constants';
+import { roundTo } from '@/engine/snapping/grid';
+import { add } from '@/engine/math/vector';
+import { formatInUnit } from '@/utils/units';
+import { t } from '@/utils/i18n';
 
-// ---------------------------------------------------------------------------
-// StampTool
-// ---------------------------------------------------------------------------
+interface Spot {
+  position: Point;
+  rotation: number;
+  guides: Line[];
+}
 
-/**
- * Furniture stamp placement tool.
- *
- * The active stamp is determined by `activeStampId` in the UI store.
- * Move the cursor to preview the stamp (snapped to grid), click to place
- * it.  Press R to rotate 90 degrees.
- */
-export class StampTool implements BaseTool {
+/** Places furniture and symbols. Pieces with a back turn it to the nearest wall. */
+export class StampTool extends BaseTool {
   readonly name = 'stamp';
-  readonly cursor = 'crosshair';
 
-  /** Current rotation in degrees (incremented by 90 on R key). */
-  private rotation = 0;
-
-  /** Current snapped preview position. */
-  private previewPos: Point | null = null;
-
-  // -----------------------------------------------------------------------
-  // Lifecycle
-  // -----------------------------------------------------------------------
+  private turn = 0;
+  private flipped = false;
+  private spot: Spot | null = null;
+  private lastMove: { world: Point; altKey: boolean } | null = null;
 
   onActivate(): void {
-    this.rotation = 0;
-    this.previewPos = null;
-    useUIStore.getState().setToolState('placing');
+    this.turn = 0;
+    this.flipped = false;
   }
 
-  onDeactivate(): void {
-    this.previewPos = null;
+  onMouseMove(world: Point, _screen: Point, event: MouseEvent): void {
+    this.track(world, event.altKey);
   }
 
-  // -----------------------------------------------------------------------
-  // Mouse events
-  // -----------------------------------------------------------------------
-
-  onMouseDown(worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
+  onMouseDown(world: Point, _screen: Point, event: MouseEvent): void {
     const ui = useUIStore.getState();
-    const stampId = ui.activeStampId;
-
-    if (!stampId) return; // No stamp selected
-
-    const snapped = snapStampPosition(worldPos);
-    placeFurnitureStamp(snapped, stampId, this.rotation);
-  }
-
-  onMouseMove(worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
-    this.previewPos = snapStampPosition(worldPos);
-  }
-
-  onMouseUp(_worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
-    // Placement is click-only.
-  }
-
-  // -----------------------------------------------------------------------
-  // Keyboard
-  // -----------------------------------------------------------------------
-
-  onKeyDown(event: KeyboardEvent): void {
-    if (event.key === 'r' || event.key === 'R') {
-      this.rotation = (this.rotation + 90) % 360;
+    if (!ui.activeStampId) {
+      ui.showPanel('library');
+      ui.notify(t('hint.chooseStamp'));
+      return;
     }
-
-    if (event.key === 'Escape') {
-      this.previewPos = null;
-      useUIStore.getState().setToolState('idle');
-    }
+    this.track(world, event.altKey);
+    if (this.spot) placeFurnitureStamp(this.spot.position, ui.activeStampId, this.spot.rotation, this.flipped);
   }
 
-  // -----------------------------------------------------------------------
-  // Preview
-  // -----------------------------------------------------------------------
+  onKeyDown(event: KeyboardEvent): boolean {
+    if (event.ctrlKey || event.metaKey) return false;
+    const key = event.key.toLowerCase();
+    if (key === 'r') this.turn = (this.turn + (event.shiftKey ? 15 : 90)) % 360;
+    else if (key === 'f') this.flipped = !this.flipped;
+    else return false;
+    if (this.lastMove) this.track(this.lastMove.world, this.lastMove.altKey);
+    return true;
+  }
 
-  getPreview(): { type: string; data: unknown } | null {
-    const ui = useUIStore.getState();
+  onLeave(): void {
+    super.onLeave();
+    this.spot = null;
+    this.lastMove = null;
+  }
 
-    if (!this.previewPos || !ui.activeStampId) return null;
+  cancel(): boolean {
+    super.cancel();
+    this.spot = null;
+    this.lastMove = null;
+    return false;
+  }
 
+  getPreview(): ToolPreview | null {
+    const stamp = this.stamp();
+    if (!stamp || !this.spot) return null;
+    const { position, rotation } = this.spot;
     return {
       type: 'stamp',
-      data: {
-        stampId: ui.activeStampId,
-        position: this.previewPos,
-        rotation: this.rotation,
-      },
+      item: { stampId: stamp.id, position, rotation, scale: 1, width: stamp.width, depth: stamp.depth, flipped: this.flipped },
     };
+  }
+
+  getReadout(): Readout | null {
+    const stamp = this.stamp();
+    if (!stamp || !this.spot) return null;
+    const { displayUnit } = useProjectStore.getState().project;
+    return {
+      at: this.spot.position,
+      fields: [{
+        label: t('readout.size'),
+        value: `${formatInUnit(stamp.width, displayUnit)} × ${formatInUnit(stamp.depth, displayUnit)}`,
+      }],
+    };
+  }
+
+  private stamp(): StampDefinition | undefined {
+    const { activeStampId } = useUIStore.getState();
+    return activeStampId ? getStampById(activeStampId) : undefined;
+  }
+
+  private track(world: Point, altKey: boolean): void {
+    this.lastMove = { world, altKey };
+    this.spot = this.find(world, altKey);
+    this.snap = this.spot?.guides.length ? { point: this.spot.position, kind: 'none', guides: this.spot.guides } : null;
+  }
+
+  private find(world: Point, altKey: boolean): Spot | null {
+    const stamp = this.stamp();
+    if (!stamp) return null;
+    if (altKey || !useUIStore.getState().snapEnabled) return { position: world, rotation: this.turn, guides: [] };
+
+    const { elements } = activeFloor();
+    const step = snapStep();
+    if (standsAgainstWall(stamp)) {
+      const placed = placeAgainstWall(world, stamp, this.turn, elements, { step, reach: Math.max(0.15, pixels(12)) });
+      if (placed) return placed;
+    }
+    const position = { x: roundTo(world.x, step), y: roundTo(world.y, step) };
+    const box = { center: position, width: stamp.width, height: stamp.depth, rotation: this.turn };
+    const wall = snapBoxToWalls(box, elements, pixels(10));
+    return wall
+      ? { position: add(position, wall.delta), rotation: this.turn, guides: wall.guides }
+      : { position, rotation: this.turn, guides: [] };
   }
 }
 
 /** Snap a position to the grid. */
-export function snapStampPosition(worldPos: Point): Point {
-  const ui = useUIStore.getState();
-
-  if (!ui.snapEnabled) return worldPos;
-
-  const result = findBestSnap(worldPos, {
-    gridSize: ui.gridSize,
-    targets: [],
-    threshold: SNAP_THRESHOLD * 0.01,
-  });
-
-  return result.point;
+export function snapStampPosition(world: Point): Point {
+  return snapCursor(world, {}, { elements: {} }).point;
 }
 
-/** Place a furniture stamp at the given position. */
-export function placeFurnitureStamp(position: Point, stampId: string, rotation: number): string {
-  const project = useProjectStore.getState();
-  const ui = useUIStore.getState();
-  const floorIndex = project.project.activeFloorIndex;
-  const stampDef = getStampById(stampId);
-  const width = stampDef?.width ?? 1;
-  const depth = stampDef?.depth ?? 1;
-
-  const id = project.addFurniture({
-    floorIndex,
+/** Place a furniture stamp on the active floor. */
+export function placeFurnitureStamp(position: Point, stampId: string, rotation: number, flipped = false): string {
+  const stamp = getStampById(stampId);
+  return useProjectStore.getState().addFurniture({
+    floorIndex: activeFloor().index,
     locked: false,
     visible: true,
     stampId,
-    position: { x: position.x, y: position.y },
+    position: { ...position },
     rotation,
     scale: 1,
-    width,
-    depth,
+    width: stamp?.width ?? 1,
+    depth: stamp?.depth ?? 1,
+    ...(flipped && { flipped }),
   });
-
-  ui.markDirty();
-  return id;
 }

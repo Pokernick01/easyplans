@@ -1,192 +1,140 @@
 import type { Point } from '@/types/geometry';
-import type { AnyElement } from '@/types/elements';
-import type { BaseTool } from './base-tool';
+import { BaseTool } from './base-tool';
+import type { Readout, ToolPreview } from './base-tool';
+import { activeFloor, snapCursor } from './tool-context';
+import { TypedLine } from './typed-line';
 import { useProjectStore } from '@/store/project-store';
+import { asOneChange } from '@/store/history';
 import { useUIStore } from '@/store/ui-store';
-import { findBestSnap } from '@/engine/math/snap';
 import { distance } from '@/engine/math/vector';
-import {
-  SNAP_THRESHOLD,
-  MIN_WALL_LENGTH,
-} from '@/utils/constants';
-
-// ---------------------------------------------------------------------------
-// WallTool
-// ---------------------------------------------------------------------------
+import { formatInUnit } from '@/utils/units';
+import { t } from '@/utils/i18n';
+import { MIN_WALL_LENGTH } from '@/utils/constants';
 
 /**
- * Wall drawing tool.
- *
- * Click to set the start point, move to preview the wall, click again to
- * commit it.  Hold Shift on the second click to continue drawing from the
- * new end-point (chain mode).  Press Escape to cancel.
+ * Draws walls. In line mode every click adds a wall and carries on from its
+ * end, until the outline closes or the user finishes. In rectangle mode two
+ * clicks make four walls.
  */
-export class WallTool implements BaseTool {
+export class WallTool extends BaseTool {
   readonly name = 'wall';
-  readonly cursor = 'crosshair';
 
-  /** Anchor point of the wall currently being drawn, or null when idle. */
-  private startPoint: Point | null = null;
+  private start: Point | null = null;
+  private end: Point | null = null;
+  /** First corner of the current run, to detect a closed outline. */
+  private runStart: Point | null = null;
+  private runLength = 0;
+  private typed = new TypedLine();
 
-  /** Live end-point (follows the snapped cursor). */
-  private currentEnd: Point | null = null;
-
-  // -----------------------------------------------------------------------
-  // Lifecycle
-  // -----------------------------------------------------------------------
-
-  onActivate(): void {
-    this.reset();
-    useUIStore.getState().setToolState('idle');
+  onMouseDown(world: Point, _screen: Point, event: MouseEvent): void {
+    this.track(world, event);
+    const point = this.end ?? this.snap!.point;
+    if (!this.start) this.begin(point);
+    else this.place(point);
   }
 
-  onDeactivate(): void {
-    this.reset();
+  onMouseMove(world: Point, _screen: Point, event: MouseEvent): void {
+    this.track(world, event);
   }
 
-  // -----------------------------------------------------------------------
-  // Mouse events
-  // -----------------------------------------------------------------------
+  onDoubleClick(): void {
+    this.finish();
+  }
 
-  onMouseDown(worldPos: Point, _screenPos: Point, event: MouseEvent): void {
-    const snapped = this.snap(worldPos, this.startPoint);
-
-    if (this.startPoint === null) {
-      // First click: set the anchor
-      this.startPoint = snapped;
-      this.currentEnd = snapped;
-      useUIStore.getState().setToolState('drawing');
-    } else {
-      // Second click: commit wall
-      const wallLength = distance(this.startPoint, snapped);
-
-      if (wallLength >= MIN_WALL_LENGTH) {
-        this.commitWall(this.startPoint, snapped);
-      }
-
-      if (event.shiftKey) {
-        // Chain mode: continue from the new end-point
-        this.startPoint = snapped;
-        this.currentEnd = snapped;
-      } else {
-        this.reset();
-        useUIStore.getState().setToolState('idle');
-      }
+  onKeyDown(event: KeyboardEvent): boolean {
+    if (!this.start || !this.end) return false;
+    if (event.key === 'Enter' && this.typed.active) {
+      this.place(this.resolvedEnd());
+      return true;
     }
+    return useUIStore.getState().wallMode === 'line' && this.typed.handleKey(event);
   }
 
-  onMouseMove(worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
-    if (this.startPoint !== null) {
-      this.currentEnd = this.snap(worldPos, this.startPoint);
-    }
+  finish(): boolean {
+    return this.cancel();
   }
 
-  onMouseUp(_worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
-    // Wall placement is click-click, not click-drag.
+  cancel(): boolean {
+    super.cancel();
+    const busy = this.start !== null;
+    this.start = this.end = this.runStart = null;
+    this.runLength = 0;
+    this.typed.clear();
+    return busy;
   }
 
-  // -----------------------------------------------------------------------
-  // Keyboard
-  // -----------------------------------------------------------------------
-
-  onKeyDown(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
-      this.reset();
-      useUIStore.getState().setToolState('idle');
-    }
+  getPreview(): ToolPreview | null {
+    if (!this.start || !this.end) return null;
+    const { wallDefaults } = useUIStore.getState();
+    return { type: 'wall', segments: this.segments(this.start, this.resolvedEnd()), thickness: wallDefaults.thickness };
   }
 
-  // -----------------------------------------------------------------------
-  // Preview
-  // -----------------------------------------------------------------------
-
-  getPreview(): { type: string; data: unknown } | null {
-    if (this.startPoint && this.currentEnd) {
+  getReadout(): Readout | null {
+    if (!this.start || !this.end) return null;
+    const end = this.resolvedEnd();
+    if (useUIStore.getState().wallMode === 'rect') {
+      const { displayUnit } = useProjectStore.getState().project;
       return {
-        type: 'wall',
-        data: {
-          start: this.startPoint,
-          end: this.currentEnd,
-          thickness: useUIStore.getState().wallDefaults.thickness,
-        },
+        at: end,
+        fields: [
+          { label: t('readout.width'), value: formatInUnit(Math.abs(end.x - this.start.x), displayUnit) },
+          { label: t('readout.depth'), value: formatInUnit(Math.abs(end.y - this.start.y), displayUnit) },
+        ],
       };
     }
-    return null;
+    return { at: end, fields: this.typed.fields(this.start, end) };
   }
 
-  // -----------------------------------------------------------------------
-  // Internal helpers
-  // -----------------------------------------------------------------------
-
-  private reset(): void {
-    this.startPoint = null;
-    this.currentEnd = null;
+  private track(world: Point, event: MouseEvent): void {
+    const rect = useUIStore.getState().wallMode === 'rect';
+    // Rectangles need both axes free, so the start is not an angle origin.
+    this.snap = rect
+      ? snapCursor(world, { altKey: event.altKey }, { corners: false })
+      : snapCursor(world, event, { origin: this.start ?? undefined, corners: false });
+    if (this.start) this.end = this.snap.point;
   }
 
-  /**
-   * Snap a raw cursor position using the project-wide snap settings.
-   *
-   * Priority:
-   * 1. Existing wall endpoints (within SNAP_THRESHOLD)
-   * 2. Angle constraint from `angleOrigin` (0/45/90 degrees)
-   * 3. Grid snap
-   */
-  private snap(worldPos: Point, angleOrigin: Point | null): Point {
-    const ui = useUIStore.getState();
-
-    if (!ui.snapEnabled) return worldPos;
-
-    const targets = this.getWallEndpoints();
-
-    const result = findBestSnap(worldPos, {
-      gridSize: ui.gridSize,
-      angleOrigin: angleOrigin ?? undefined,
-      targets,
-      threshold: SNAP_THRESHOLD * 0.01, // Convert px-ish threshold to meters
-    });
-
-    return result.point;
+  private resolvedEnd(): Point {
+    return this.typed.resolve(this.start!, this.end!);
   }
 
-  /** Collect all wall start/end points on the active floor. */
-  private getWallEndpoints(): Point[] {
-    const project = useProjectStore.getState();
-    const floorIndex = project.project.activeFloorIndex;
-    const floor = project.project.floors[floorIndex];
-    const elements: AnyElement[] = floor ? Object.values(floor.elements) : [];
+  private begin(point: Point): void {
+    this.start = this.runStart = point;
+    this.end = point;
+    this.runLength = 0;
+    this.typed.clear();
+  }
 
-    const points: Point[] = [];
+  private segments(start: Point, end: Point): Array<{ start: Point; end: Point }> {
+    if (useUIStore.getState().wallMode === 'line') return [{ start, end }];
+    const corners = [start, { x: end.x, y: start.y }, end, { x: start.x, y: end.y }];
+    return corners.map((corner, i) => ({ start: corner, end: corners[(i + 1) % 4] }));
+  }
 
-    for (const el of elements) {
-      if (el.type === 'wall') {
-        points.push(el.start, el.end);
+  private place(point: Point): void {
+    const end = this.typed.active ? this.typed.resolve(this.start!, point) : point;
+    const walls = this.segments(this.start!, end).filter((wall) => distance(wall.start, wall.end) >= MIN_WALL_LENGTH);
+    if (!walls.length) return;
+    const rect = useUIStore.getState().wallMode === 'rect';
+    if (rect && walls.length < 4) return;
+
+    const { index } = activeFloor();
+    const { wallDefaults } = useUIStore.getState();
+    asOneChange(() => {
+      for (const wall of walls) {
+        useProjectStore.getState().addWall({
+          ...wallDefaults, ...wall, floorIndex: index, locked: false, visible: true, openings: [],
+        });
       }
-    }
-
-    return points;
-  }
-
-  /** Add a wall segment to the project store, using persistent wall defaults. */
-  private commitWall(start: Point, end: Point): void {
-    const project = useProjectStore.getState();
-    const ui = useUIStore.getState();
-    const floorIndex = project.project.activeFloorIndex;
-    const wd = ui.wallDefaults;
-
-    project.addWall({
-      floorIndex,
-      locked: false,
-      visible: true,
-      start: { x: start.x, y: start.y },
-      end: { x: end.x, y: end.y },
-      thickness: wd.thickness,
-      height: wd.height,
-      openings: [],
-      color: wd.color,
-      fillColor: wd.fillColor,
-      fillPattern: wd.fillPattern,
     });
 
-    ui.markDirty();
+    this.runLength += 1;
+    const closed = this.runLength > 1 && this.runStart !== null && distance(end, this.runStart) < 0.01;
+    if (rect || closed) {
+      this.cancel();
+      return;
+    }
+    this.start = this.end = end;
+    this.typed.clear();
   }
 }

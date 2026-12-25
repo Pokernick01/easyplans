@@ -1,167 +1,110 @@
 import type { Point } from '@/types/geometry';
-import type { BaseTool } from './base-tool';
+import { BaseTool } from './base-tool';
+import type { Readout, ToolPreview } from './base-tool';
+import { activeFloor, snapCursor } from './tool-context';
 import { useProjectStore } from '@/store/project-store';
 import { useUIStore } from '@/store/ui-store';
-import { snapToGrid } from '@/engine/math/snap';
+import { formatInUnit } from '@/utils/units';
+import { t } from '@/utils/i18n';
 
-// ---------------------------------------------------------------------------
-// ShapeTool
-// ---------------------------------------------------------------------------
+const MIN_SIZE = 0.05;
+const CLICK_SIZE = 1;
 
-/**
- * Shape drawing tool.
- *
- * Click-drag to define the bounding box of the shape.  A simple click (no
- * drag) places a default 1 m × 1 m shape.  Hold Shift while dragging to
- * constrain to equal proportions (square / perfect circle).
- *
- * The active shape kind (rectangle / circle / triangle) is read from the UI
- * store and can be changed via the sub-menu in the left sidebar.
- */
-export class ShapeTool implements BaseTool {
+/** Draws rectangles, ellipses and triangles by dragging a box. */
+export class ShapeTool extends BaseTool {
   readonly name = 'shape';
-  readonly cursor = 'crosshair';
 
-  private startPos: Point | null = null;
-  private currentPos: Point | null = null;
-  private isDragging = false;
-  private shiftHeld = false;
+  private start: Point | null = null;
+  private end: Point | null = null;
 
-  // -----------------------------------------------------------------------
-  // Lifecycle
-  // -----------------------------------------------------------------------
-
-  onActivate(): void {
-    this.reset();
-    useUIStore.getState().setToolState('idle');
+  onMouseDown(world: Point, _screen: Point, event: MouseEvent): void {
+    this.track(world, event);
+    this.start = this.end = this.snap!.point;
   }
 
-  onDeactivate(): void {
-    this.reset();
+  onMouseMove(world: Point, _screen: Point, event: MouseEvent): void {
+    this.track(world, event);
   }
 
-  // -----------------------------------------------------------------------
-  // Mouse events
-  // -----------------------------------------------------------------------
-
-  onMouseDown(worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
-    const snapped = this.snap(worldPos);
-    this.startPos = snapped;
-    this.currentPos = snapped;
-    this.isDragging = true;
-    useUIStore.getState().setToolState('drawing');
-  }
-
-  onMouseMove(worldPos: Point, _screenPos: Point, _event: MouseEvent): void {
-    if (!this.isDragging) return;
-    this.currentPos = this.snap(worldPos);
-  }
-
-  onMouseUp(worldPos: Point, _screenPos: Point, event: MouseEvent): void {
-    if (!this.isDragging || !this.startPos) return;
-
-    const endPos = this.snap(worldPos);
-    this.shiftHeld = event.shiftKey;
-
-    let width = Math.abs(endPos.x - this.startPos.x);
-    let height = Math.abs(endPos.y - this.startPos.y);
-
-    const MIN_SIZE = 0.1;
-    const isClick = width < MIN_SIZE && height < MIN_SIZE;
-
-    if (isClick) {
-      width = 1.0;
-      height = 1.0;
-    } else {
-      width = Math.max(width, MIN_SIZE);
-      height = Math.max(height, MIN_SIZE);
+  onMouseUp(world: Point, _screen: Point, event: MouseEvent): void {
+    if (!this.start) return;
+    this.track(world, event);
+    const box = this.box()!;
+    const clicked = box.width < MIN_SIZE && box.height < MIN_SIZE;
+    if (!clicked && (box.width < MIN_SIZE || box.height < MIN_SIZE)) {
+      this.cancel();
+      return;
     }
-
-    // Shift → equal proportions
-    if (event.shiftKey && !isClick) {
-      const maxDim = Math.max(width, height);
-      width = maxDim;
-      height = maxDim;
-    }
-
-    const position = isClick
-      ? this.startPos
-      : {
-          x: (this.startPos.x + endPos.x) / 2,
-          y: (this.startPos.y + endPos.y) / 2,
-        };
-
-    const project = useProjectStore.getState();
-    const ui = useUIStore.getState();
-    const floorIndex = project.project.activeFloorIndex;
-    const defaults = ui.shapeDefaults;
-
-    const id = project.addShape({
-      floorIndex,
+    const id = useProjectStore.getState().addShape({
+      ...this.style(),
+      ...(clicked ? { width: CLICK_SIZE, height: CLICK_SIZE } : { width: box.width, height: box.height }),
+      position: box.center,
+      rotation: 0,
+      floorIndex: activeFloor().index,
       locked: false,
       visible: true,
-      position,
-      width,
-      height,
-      shapeKind: ui.activeShapeKind,
-      rotation: 0,
-      filled: defaults.filled,
-      fillColor: defaults.fillColor,
-      strokeColor: defaults.strokeColor,
-      strokeWidth: defaults.strokeWidth,
     });
-
-    ui.select([id]);
-    ui.markDirty();
-    this.reset();
-    ui.setToolState('idle');
+    this.cancel();
+    useUIStore.getState().select([id]);
   }
 
-  // -----------------------------------------------------------------------
-  // Keyboard
-  // -----------------------------------------------------------------------
+  touchAction(): 'draw' { return 'draw'; }
 
-  onKeyDown(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
-      this.reset();
-      useUIStore.getState().setToolState('idle');
-    }
+  cancel(): boolean {
+    super.cancel();
+    const busy = this.start !== null;
+    this.start = this.end = null;
+    return busy;
   }
 
-  // -----------------------------------------------------------------------
-  // Preview
-  // -----------------------------------------------------------------------
-
-  getPreview(): { type: string; data: unknown } | null {
-    if (!this.isDragging || !this.startPos || !this.currentPos) return null;
-    const ui = useUIStore.getState();
+  getPreview(): ToolPreview | null {
+    const box = this.box();
+    if (!box) return null;
     return {
       type: 'shape',
-      data: {
-        start: this.startPos,
-        end: this.currentPos,
-        shapeKind: ui.activeShapeKind,
-        filled: ui.shapeDefaults.filled,
-        fillColor: ui.shapeDefaults.fillColor,
-        strokeColor: ui.shapeDefaults.strokeColor,
-      },
+      at: { position: box.center, rotation: 0 },
+      symbol: { ...this.style(), width: box.width, height: box.height },
     };
   }
 
-  // -----------------------------------------------------------------------
-  // Internal helpers
-  // -----------------------------------------------------------------------
-
-  private reset(): void {
-    this.startPos = null;
-    this.currentPos = null;
-    this.isDragging = false;
-    this.shiftHeld = false;
+  getReadout(): Readout | null {
+    const box = this.box();
+    if (!box || !this.end) return null;
+    const { displayUnit } = useProjectStore.getState().project;
+    return {
+      at: this.end,
+      fields: [
+        { label: t('readout.width'), value: formatInUnit(box.width, displayUnit) },
+        { label: t('readout.depth'), value: formatInUnit(box.height, displayUnit) },
+      ],
+    };
   }
 
-  private snap(worldPos: Point): Point {
-    const ui = useUIStore.getState();
-    if (!ui.snapEnabled) return worldPos;
-    return snapToGrid(worldPos, ui.gridSize).point;
+  private track(world: Point, event: MouseEvent): void {
+    this.snap = snapCursor(world, { altKey: event.altKey });
+    if (!this.start) return;
+    let { point } = this.snap;
+    if (event.shiftKey) {
+      // Equal sides, growing toward the cursor.
+      const dx = point.x - this.start.x;
+      const dy = point.y - this.start.y;
+      const side = Math.max(Math.abs(dx), Math.abs(dy));
+      point = { x: this.start.x + (dx < 0 ? -side : side), y: this.start.y + (dy < 0 ? -side : side) };
+    }
+    this.end = point;
+  }
+
+  private box() {
+    if (!this.start || !this.end) return null;
+    return {
+      center: { x: (this.start.x + this.end.x) / 2, y: (this.start.y + this.end.y) / 2 },
+      width: Math.abs(this.end.x - this.start.x),
+      height: Math.abs(this.end.y - this.start.y),
+    };
+  }
+
+  private style() {
+    const { activeShapeKind, shapeDefaults } = useUIStore.getState();
+    return { ...shapeDefaults, shapeKind: activeShapeKind };
   }
 }
