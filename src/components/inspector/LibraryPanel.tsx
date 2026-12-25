@@ -4,6 +4,7 @@ import { allStamps, getStampsByCategory } from '@/library';
 import { modelAssets } from '@/library/model-assets';
 import type { ModelGroup } from '@/library/model-assets';
 import { categories } from '@/library/categories';
+import { searchStamps } from '@/library/search';
 import type { CategoryInfo } from '@/library/categories';
 import { useUIStore } from '@/store/ui-store';
 import { useTranslation } from '@/utils/i18n';
@@ -93,13 +94,15 @@ export function LibraryPanel() {
   const t = useTranslation();
 
   const stamps = useMemo(() => {
-    const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
-    const query = normalize(search.trim());
     const candidates = activeCategory === 'models' ? allStamps.filter((stamp) => {
       const model = modelAssets[stamp.id];
       return model && (modelGroup === 'all' || (model.group ?? 'interior') === modelGroup);
     }) : getStampsByCategory(activeCategory);
-    return query ? candidates.filter((stamp) => normalize(stamp.name + ' ' + stamp.nameEs).includes(query)) : candidates;
+    if (!search.trim()) return candidates;
+    // The whole library is searched; what is in the open tab comes first.
+    const here = new Set(candidates);
+    const found = searchStamps(search);
+    return [...found.filter((stamp) => here.has(stamp)), ...found.filter((stamp) => !here.has(stamp))];
   }, [activeCategory, modelGroup, search]);
 
   const handleStampClick = useCallback(

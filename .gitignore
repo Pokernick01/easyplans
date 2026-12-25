@@ -25,3 +25,9 @@ npm-debug.log*
 
 # TypeScript
 *.tsbuildinfo
+
+# Local screenshots and browser test output
+.playwright-mcp/
+/test-*.png
+# Left behind when a Windows command redirects to "nul" from a POSIX shell
+/nul

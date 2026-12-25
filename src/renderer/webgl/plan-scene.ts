@@ -10,6 +10,8 @@ import type { Door, FurnitureItem, Window } from '@/types/elements';
 import { generateIsometricView } from '@/engine/views/isometric';
 import { parseRgbColor, tintOnPaper } from '@/utils/colors';
 import { modelAssets } from '@/library/model-assets';
+import { furnitureShapes, supportUnder } from './furniture-shapes';
+import type { FurnitureShape } from './furniture-shapes';
 import { getMaterialPreset, glazingPresets } from '@/types/materials';
 import type { GlazingMaterial, MaterialId } from '@/types/materials';
 import { loadSurfaceMaps, makeContactTexture, makeSurfaceTexture, surfaceRepeat } from './surface-textures';
@@ -429,6 +431,49 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough?
     }
   }
 
+  /** A plain finish for furniture parts. `cut` parts are sliced with the walls in the cutaway view. */
+  function paint(base: string, roughness: number, metalness: number, cut: boolean, lit = false): THREE.MeshStandardMaterial {
+    const key = ['paint', base, roughness, metalness, cut, lit].join('/');
+    const cached = materials.get(key);
+    if (cached) return cached;
+    const material = new THREE.MeshStandardMaterial({ color: color(base), roughness, metalness });
+    if (lit) {
+      material.emissive.copy(material.color);
+      material.emissiveIntensity = 0.55;
+    }
+    if (cut) {
+      material.clipShadows = true;
+      architecture.push(material);
+    }
+    materials.set(key, material);
+    return material;
+  }
+
+  function addShape(item: FurnitureItem, shape: FurnitureShape, holder: THREE.Group) {
+    const part = new THREE.Group();
+    const { mount } = shape;
+    const under = supportUnder(item, plan.furniture);
+    const ceiling = plan.floor.height;
+    part.scale.set(item.flipped ? -item.scale : item.scale, item.scale, item.scale);
+    part.position.y = -holder.position.y + (mount === 'ceiling' ? ceiling
+      : mount === 'wall' ? shape.at ?? 1.5
+        : mount === 'tabletop' && under.height ? under.height + 0.004 : holder.position.y);
+    holder.add(part);
+    // Whatever hangs above the cut would float in the air once the walls are cut.
+    const cut = Boolean(shape.cut) || mount === 'ceiling' || mount === 'wall';
+    shape.build({
+      w: item.width,
+      d: item.depth,
+      ceiling: ceiling / item.scale,
+      seated: under.seat,
+      tint: (usual) => item.color ?? usual,
+      paint: (base, roughness = 0.8, metalness = 0) => paint(base, roughness, metalness, cut),
+      glow: (base) => paint(base, 0.6, 0, cut, true),
+      glass: () => glaze('clear'),
+      add: (geometry, material) => mesh(part, geometry, material),
+    });
+  }
+
   function addFurniture(item: FurnitureItem) {
     if (!item.visible || !item.position) return;
     const width = item.width * item.scale;
@@ -442,7 +487,8 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough?
     mark(holder, item.id);
     group.add(holder);
 
-    if (contactTexture) {
+    const shape = !model && Object.hasOwn(furnitureShapes, item.stampId) ? furnitureShapes[item.stampId] : undefined;
+    if (contactTexture && !shape?.mount) {
       const shadow = new THREE.Mesh(contactPlane, contact);
       shadow.position.set(0, -0.003, 0);
       shadow.rotation.x = -Math.PI / 2;
@@ -451,6 +497,11 @@ export function buildWebGLPlan(plan: PlanModel, redraw: () => void, walkthrough?
       shadow.scale.set(width * footprint, depth * footprint, 1);
       shadow.raycast = () => {};
       holder.add(shadow);
+    }
+
+    if (shape) {
+      addShape(item, shape, holder);
+      return;
     }
 
     const fallback = box(holder, surface(item.color ?? '#b5a58c'), 0, height / 2, 0, width, height, depth);

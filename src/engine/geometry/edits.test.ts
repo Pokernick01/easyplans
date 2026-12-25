@@ -5,7 +5,7 @@ import { getElementOutline, getBounds, hitTest, inRect, mirrorElements, pickElem
 import { clampOpening, moveElements, moveWallEnd, reconcile } from './floor-edits';
 import { findOpeningSpot, openingGaps, slideOpening } from './opening-placement';
 import { exteriorDimensions } from './auto-dimension';
-import { placeAgainstWall } from './furniture-placement';
+import { placeAgainstWall, turnAlongWall } from './furniture-placement';
 import { buildWallOutlines } from './wall-outline';
 import { doorSweep, drawDoor } from '@/renderer/view-renderers/plan-symbols';
 import { VectorContext } from '@/engine/export/vector-context';
@@ -177,6 +177,13 @@ describe('furniture placement', () => {
     const spot = placeAgainstWall({ x: 2.5, y: 0.5 }, { width: 2, depth: 0.8 }, 0, byId(box(5, 4)), { step: 0, reach: 0.3 })!;
     expect(spot.position.y).toBeCloseTo(0.1 + 0.4);
     expect(placeAgainstWall({ x: 2.5, y: 2 }, { width: 1, depth: 0.5 }, 0, byId(box(5, 4)), { step: 0, reach: 0.3 })).toBeNull();
+  });
+
+  it('hangs a curtain along the wall', () => {
+    const size = { width: 0.15, depth: 1.5 };
+    const spot = placeAgainstWall({ x: 2.5, y: 0.3 }, size, turnAlongWall({ id: 'curtain' }), byId(box(5, 4)), { step: 0, reach: 0.3 })!;
+    expect(spot.position.y).toBeCloseTo(0.1 + 0.075);
+    expect(spot.rotation % 180).toBeCloseTo(90);
   });
 });
 

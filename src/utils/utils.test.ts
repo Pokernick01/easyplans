@@ -5,8 +5,29 @@ import { floorTotals, openingSchedule, toCSV } from '@/engine/schedules/schedule
 import { formatDimension, formatInUnit, parseLength } from './units';
 import { tintOnPaper } from './colors';
 import { parseColor, withHex } from './css-color';
+import { commands } from '@/commands/registry';
+import { commandWords, searchStamps } from '@/library/search';
 import dictionary from './i18n.ts?raw';
 import css from '../index.css?raw';
+
+describe('library search', () => {
+  it.each([
+    ['espejo', 'mirror'], ['couch', 'sofa-2seat'], ['ropero', 'wardrobe'], ['tina', 'bathtub'], ['nevera', 'fridge'], ['alberca', 'pool'],
+    ['TELEVISOR', 'tv-stand'], ['lampara techo', 'ceiling-lamp'], ['round table', 'dining-table-round'], ['sofá', 'sofa-2seat'],
+  ])('%s finds %s first', (query, id) => {
+    expect(searchStamps(query)[0]?.id).toBe(id);
+  });
+
+  it('keeps unrelated symbols out', () => {
+    expect(searchStamps('xyzzy')).toEqual([]);
+    expect(searchStamps('car').every(({ id }) => id.startsWith('car') || id.startsWith('rug'))).toBe(true);
+  });
+
+  it('names only commands that exist', () => {
+    const ids = new Set(commands.map(({ id }) => id));
+    expect(Object.keys(commandWords).filter((id) => !ids.has(id))).toEqual([]);
+  });
+});
 
 describe('lengths', () => {
   it.each([

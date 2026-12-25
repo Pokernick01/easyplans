@@ -7,7 +7,7 @@ export default defineConfig({
   // Tests run plain modules and read the stylesheet as text, so they skip both.
   plugins: process.env.VITEST ? [] : [react(), tailwindcss()],
   optimizeDeps: {
-    include: ['three', 'three/addons/controls/OrbitControls.js', 'three/addons/controls/TransformControls.js', 'three/addons/loaders/GLTFLoader.js'],
+    include: ['three', 'three/addons/controls/OrbitControls.js', 'three/addons/controls/TransformControls.js', 'three/addons/loaders/GLTFLoader.js', 'three/addons/geometries/RoundedBoxGeometry.js'],
   },
   build: {
     rollupOptions: {

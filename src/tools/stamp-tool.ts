@@ -3,7 +3,7 @@ import type { StampDefinition } from '@/types/library';
 import { BaseTool } from './base-tool';
 import type { Readout, ToolPreview } from './base-tool';
 import { activeFloor, pixels, snapCursor, snapStep } from './tool-context';
-import { placeAgainstWall, standsAgainstWall } from '@/engine/geometry/furniture-placement';
+import { placeAgainstWall, standsAgainstWall, turnAlongWall } from '@/engine/geometry/furniture-placement';
 import { snapBoxToWalls } from '@/engine/snapping/object-snap';
 import { useProjectStore } from '@/store/project-store';
 import { useUIStore } from '@/store/ui-store';
@@ -113,7 +113,9 @@ export class StampTool extends BaseTool {
     const { elements } = activeFloor();
     const step = snapStep();
     if (standsAgainstWall(stamp)) {
-      const placed = placeAgainstWall(world, stamp, this.turn, elements, { step, reach: Math.max(0.15, pixels(12)) });
+      const placed = placeAgainstWall(
+        world, stamp, this.turn + turnAlongWall(stamp), elements, { step, reach: Math.max(0.15, pixels(12)) },
+      );
       if (placed) return placed;
     }
     const position = { x: roundTo(world.x, step), y: roundTo(world.y, step) };

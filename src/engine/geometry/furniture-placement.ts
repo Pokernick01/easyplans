@@ -9,12 +9,17 @@ import { wallsOf } from './room-sync';
 
 /** Pieces that belong in the middle of a room even though their category lines up with walls. */
 const FREE_STANDING = new Set(['dining-table', 'dining-table-round', 'coffee-table', 'chair', 'armchair', 'ironing-board']);
-const WALL_MOUNTED = new Set(['painting', 'mirror', 'curtain', 'wall-sconce']);
+const WALL_MOUNTED = new Set(['painting', 'mirror', 'clock', 'curtain', 'wall-sconce']);
 
 /** Whether a piece should turn its back to a nearby wall when it is placed. */
 export function standsAgainstWall(stamp: Pick<StampDefinition, 'id' | 'category'>): boolean {
   if (WALL_MOUNTED.has(stamp.id)) return true;
   return ['furniture', 'bathroom', 'kitchen', 'laundry'].includes(stamp.category) && !FREE_STANDING.has(stamp.id);
+}
+
+/** Turn that lays a piece along the wall. The curtain is drawn lengthwise, so its short side is not its back. */
+export function turnAlongWall(stamp: Pick<StampDefinition, 'id'>): number {
+  return stamp.id === 'curtain' ? 90 : 0;
 }
 
 export interface Placement {

@@ -7,7 +7,7 @@ import { Dialog } from '@/components/shared/Dialog';
 import { FloatingPanel } from '@/components/shared/FloatingPanel';
 import { Icon } from '@/components/shared/icons';
 import type { IconName } from '@/components/shared/icons';
-import { allStamps } from '@/library';
+import { commandWords, fold, searchStamps } from '@/library/search';
 import { useUIStore } from '@/store/ui-store';
 import { useTranslation } from '@/utils/i18n';
 
@@ -90,8 +90,6 @@ export function ShortcutsSheet() {
 
 interface Match { id: string; label: string; hint: string; icon: IconName; disabled?: boolean; run: () => void }
 
-const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
-
 /** Find any command or library symbol by name. */
 export function CommandPalette() {
   const t = useTranslation();
@@ -105,7 +103,7 @@ export function CommandPalette() {
     const words = fold(query).split(/\s+/).filter(Boolean);
     const fits = (text: string) => words.every((word) => fold(text).includes(word));
     const found: Match[] = commands
-      .filter((command) => fits(`${t(command.label)} ${t(`menu.${command.group}`)}`))
+      .filter((command) => fits(`${t(command.label)} ${t(`menu.${command.group}`)} ${commandWords[command.id] ?? ''}`))
       .map((command) => ({
         id: command.id,
         label: t(command.label),
@@ -115,7 +113,7 @@ export function CommandPalette() {
         run: () => runCommand(command.id),
       }));
     if (words.length) {
-      found.push(...allStamps.filter((stamp) => fits(`${stamp.name} ${stamp.nameEs}`)).slice(0, 12).map((stamp) => ({
+      found.push(...searchStamps(query).slice(0, 12).map((stamp) => ({
         id: `stamp.${stamp.id}`,
         label: language === 'es' ? stamp.nameEs : stamp.name,
         hint: t('tab.library'),

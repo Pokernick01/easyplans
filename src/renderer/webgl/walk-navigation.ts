@@ -11,6 +11,13 @@ const RADIUS = 0.17;
 const FRAME_CLEARANCE = 0.045;
 const MAX_STEP = 0.07;
 
+/** Pieces a person walks over, under or past: rugs, ceiling lights and things hung on a wall. */
+const OUT_OF_THE_WAY = new Set([
+  'rug-rectangular', 'rug-round', 'parking-spot',
+  'ceiling-lamp', 'chandelier', 'recessed-light', 'pendant-light', 'track-light', 'light-dome',
+  'painting', 'mirror', 'clock', 'wall-sconce', 'curtain',
+]);
+
 interface Footprint {
   center: Point;
   direction: Point;
@@ -79,6 +86,7 @@ export function buildWalkNavigation(plan: PlanModel, bounds: Rect, options: Navi
 
   for (const item of plan.furniture) {
     if (!item.visible || !item.position || item.width <= 0 || item.depth <= 0 || item.scale <= 0) continue;
+    if (OUT_OF_THE_WAY.has(item.stampId)) continue;
     const landscape = item.stampId.startsWith('tree-');
     const width = item.width * item.scale;
     const depth = item.depth * item.scale;
