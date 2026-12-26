@@ -370,7 +370,7 @@ const dict: Record<string, { en: string; es: string }> = {
     en: 'Your suggestion has been received. We appreciate your feedback!',
     es: 'Tu sugerencia ha sido recibida. \u00a1Agradecemos tus comentarios!',
   },
-  'suggestion.privacy': { en: 'Sent by email through FormSubmit. Your name and email are only used to reply.', es: 'Se envía por correo con FormSubmit. Tu nombre y correo solo se usan para responderte.' },
+  'suggestion.privacy': { en: 'Sent through Netlify, which hosts this site. Your name and email are only used to reply.', es: 'Se envía a través de Netlify, que aloja este sitio. Tu nombre y correo solo se usan para responderte.' },
   'suggestion.error': {
     en: 'Something went wrong. Please try again.',
     es: 'Algo sali\u00f3 mal. Por favor int\u00e9ntalo de nuevo.',

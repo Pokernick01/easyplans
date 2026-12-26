@@ -4,8 +4,9 @@ import { Dialog } from '@/components/shared/Dialog';
 import { useUIStore } from '@/store/ui-store';
 import { useTranslation } from '@/utils/i18n';
 
-/** Turns submissions into email, so the app needs no server of its own. */
-const FORMSUBMIT_URL = 'https://formsubmit.co/ajax/aad1972@gmail.com';
+/** Netlify Forms keeps the suggestions. It only accepts forms it has seen in
+ *  the published HTML, so this name and the fields must match index.html. */
+const FORM_NAME = 'suggestions';
 
 export default function SuggestionDialog() {
   const close = () => useUIStore.getState().setSuggestionDialogOpen(false);
@@ -18,20 +19,20 @@ export default function SuggestionDialog() {
     const form = new FormData(event.currentTarget);
     const field = (name: string) => String(form.get(name) ?? '').trim();
     // Only bots fill in the hidden field.
-    if (!message.trim() || status === 'sending' || field('_honey')) return;
+    if (!message.trim() || status === 'sending' || field('bot-field')) return;
     setStatus('sending');
     try {
-      const response = await fetch(FORMSUBMIT_URL, {
+      const response = await fetch('/', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          name: field('name') || '(anonymous)',
-          email: field('email') || '(not provided)',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          'form-name': FORM_NAME,
+          name: field('name'),
+          email: field('email'),
           message: message.trim(),
-          _subject: 'EasyPlans — New Suggestion',
-          _template: 'table',
-        }),
+        }).toString(),
       });
+      // Netlify answers 404 when it does not take the message.
       setStatus(response.ok ? 'sent' : 'error');
     } catch {
       setStatus('error');
@@ -68,7 +69,7 @@ export default function SuggestionDialog() {
     >
       <form id="suggestion-form" className="ep-form" onSubmit={(event) => { void submit(event); }}>
         <p>{t('suggestion.subtitle')}</p>
-        <input type="text" name="_honey" hidden tabIndex={-1} autoComplete="off" />
+        <input type="text" name="bot-field" hidden tabIndex={-1} autoComplete="off" />
         <label>
           <span>{t('suggestion.message')}</span>
           <textarea
